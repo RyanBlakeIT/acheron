@@ -3,14 +3,15 @@
 # properties; keeping it in one file keeps the upstream edit to a single line.
 
 list(APPEND PROJECT_SOURCES
-    fork/fork.qrc
     fork/AboutPage.cpp
     fork/AboutPage.hpp
     fork/UpdateChecker.cpp
     fork/UpdateChecker.hpp
 )
-if(WIN32)
-    list(APPEND PROJECT_SOURCES fork/acheron.rc)
+# upstream's acheron.rc embeds acheron.ico (Acheron's logo) as the Windows app icon; upstream PR #174
+# builds it in too, and a source listed twice is only built once
+if(WIN32 AND NOT "acheron.rc" IN_LIST PROJECT_SOURCES)
+    list(APPEND PROJECT_SOURCES acheron.rc)
 endif()
 
 # Build information for Settings > About: from GitHub Actions when built there,

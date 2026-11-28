@@ -5,10 +5,11 @@
 #include <QFormLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
-#include <QIcon>
+#include <QPainter>
 #include <QLabel>
 #include <QLocale>
 #include <QPushButton>
+#include <QSvgRenderer>
 #include <QSysInfo>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -70,7 +71,18 @@ AboutPage::AboutPage(QWidget *parent) : QWidget(parent)
     // Header: icon, name, where it came from
     auto *header = new QHBoxLayout;
     auto *logo = new QLabel(this);
-    logo->setPixmap(QIcon(QStringLiteral(":/fork/tray-64.png")).pixmap(QSize(64, 64)));
+    {
+        // Acheron's logo, as the tray draws it
+        const qreal dpr = devicePixelRatioF();
+        QPixmap pixmap(QSize(64, 64) * dpr);
+        pixmap.setDevicePixelRatio(dpr);
+        pixmap.fill(Qt::transparent);
+        QPainter painter(&pixmap);
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        QSvgRenderer(QStringLiteral(":/acheron.svg")).render(&painter, QRectF(0, 0, 64, 64));
+        painter.end();
+        logo->setPixmap(pixmap);
+    }
     header->addWidget(logo, 0, Qt::AlignTop);
     auto *title = new QLabel(this);
     title->setTextFormat(Qt::RichText);
