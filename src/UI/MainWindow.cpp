@@ -2731,7 +2731,7 @@ void MainWindow::onDirectMessage(Core::ClientInstance *instance, const Discord::
 
 #ifndef ACHERON_NO_VOICE
     if (stored.value("notifications/dm_sound", true).toBool() && instance->voice())
-        instance->voice()->playAlertSound(Core::Audio::VoiceCue::Message);
+        instance->voice()->playMessageSound();
 #endif
 
     if (!trayIcon || !stored.value("notifications/dm_popup", true).toBool())

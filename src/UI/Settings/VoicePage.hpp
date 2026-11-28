@@ -2,9 +2,11 @@
 
 #include <QWidget>
 
+#include <functional>
 #include <memory>
+#include <vector>
 
-#include "Core/Audio/VoiceCues.hpp"
+#include "Core/Audio/Sounds.hpp"
 #include "Core/Audio/VoiceSettings.hpp"
 
 class QComboBox;
@@ -30,6 +32,7 @@ public:
     ~VoicePage() override;
 
 protected:
+    void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 
 private:
@@ -37,7 +40,8 @@ private:
     void addHotkeySettings(QFormLayout *form);
     void setTesting(bool testing);
     void onTestCaptured(const QByteArray &pcm);
-    QWidget *soundRow(Core::Audio::VoiceCue cue);
+    void addSoundRow(QFormLayout *form, QWidget *parent, Core::Audio::Sound sound);
+    void playSound(Core::Audio::Sound sound);
 
     Core::Audio::VoiceSettings settings;
     std::unique_ptr<Core::Audio::IAudioBackend> testBackend;
@@ -45,7 +49,8 @@ private:
     QComboBox *outputDevice;
     QPushButton *testButton;
     VolumeMeter *testMeter;
-    Core::Audio::DeviceCuePlayer previewPlayer;
+    // the folder can change behind the page's back
+    std::vector<std::function<void()>> soundRowRefreshers;
 };
 
 } // namespace UI

@@ -17,13 +17,11 @@
 #include "Core/ProxyConfig.hpp"
 #include "Core/Snowflake.hpp"
 #include "Core/Audio/IAudioBackend.hpp"
-#include "Core/Audio/VoiceCues.hpp"
+#include "Core/Audio/Sounds.hpp"
 #include "Core/Audio/VoiceSettings.hpp"
 #include "Discord/Events.hpp"
 #include "Discord/StreamKey.hpp"
 #include "Discord/Voice/VoiceClient.hpp"
-
-class QTimer;
 
 namespace Acheron {
 namespace Core {
@@ -54,6 +52,13 @@ struct VoiceParticipant
     [[nodiscard]] bool operator==(const VoiceParticipant &) const = default;
 };
 
+// the official client plays nothing in stage channels and no join/leave in the afk channel
+struct VoiceChannelKind
+{
+    bool stage = false;
+    bool afk = false;
+};
+
 class VoiceManager : public QObject
 {
     Q_OBJECT
@@ -62,9 +67,11 @@ public:
     ~VoiceManager() override;
 
     void handleVoiceStateUpdate(const Discord::VoiceState &state);
+    void handleVoiceStates(const QList<Discord::VoiceState> &states);
     void handleVoiceServerUpdate(const Discord::VoiceServerUpdate &event);
 
     void setGatewaySessionId(const QString &sessionId);
+    void setChannelKindLookup(std::function<VoiceChannelKind(Snowflake channelId)> lookup);
 
     void forgetChannelVoiceStates(Snowflake channelId);
 
@@ -80,6 +87,8 @@ public:
     [[nodiscard]] const QString &currentGatewaySessionId() const { return gatewaySessionId; }
     [[nodiscard]] bool isSelfMuted() const { return selfMute; }
     [[nodiscard]] bool isSelfDeafened() const { return selfDeaf; }
+    // a new direct message: mixed into the call when in one, otherwise on the chosen output; nothing while deafened
+    void playMessageSound();
     [[nodiscard]] bool isSelfVideo() const { return selfVideo; }
 
     // announced by rtcConnectionCreated before it starts and by rtcConnectionClosing at its end
@@ -88,10 +97,6 @@ public:
     void setEncodableVideoCodecs(const QList<Discord::Voice::VideoCodec> &codecs);
 
     // as the official client: deafening also mutes, and unmuting a deafened account undeafens it
-    // a sound for something outside the call (a new direct message): mixed into the call when in one,
-    // otherwise played straight to the output device; nothing while deafened
-    void playAlertSound(VoiceCue cue);
-
     void toggleSelfMute();
     void toggleSelfDeafen();
     // without telling the gateway, which the caller is about to
@@ -159,6 +164,7 @@ private slots:
     void onDevicesChanged(const QList<AudioDeviceInfo> &inputs, const QList<AudioDeviceInfo> &outputs);
 
 private:
+    void applyVoiceState(const Discord::VoiceState &state);
     void forgetOwnVoiceState();
     void adopt(const VoiceSettings &chosen);
     void setSelfAudio(bool muted, bool deafened);
@@ -169,10 +175,10 @@ private:
     void feedAudioSourceToPipeline(quint32 source);
     void dropUserAudio(Snowflake userId);
     void populateParticipantsFromCache();
-    void playCue(VoiceCue cue);
-    void playDepartureCue();
-    void playOnDevice(VoiceCue cue);
-    void stopDeviceCue();
+    [[nodiscard]] int othersInChannel() const;
+    [[nodiscard]] VoiceChannelKind channelKind(Snowflake targetChannelId) const;
+    void playJoinLeaveSound(Snowflake channelBefore, int othersBefore);
+    void playSound(Sound sound);
     IAudioBackend *backend() const;
 
 private:
@@ -217,9 +223,6 @@ private:
     Discord::Voice::VoiceClient *voiceClient = nullptr;
     AudioPipeline *audioPipeline = nullptr;
 
-    // a chime fed straight to the output device while there's no call to mix it into (our own leave, a new message)
-    DeviceCuePlayer deviceCuePlayer;
-
     struct AudioSource
     {
         QPointer<Discord::Voice::VoiceClient> client;
@@ -228,6 +231,9 @@ private:
     QHash<quint32, AudioSource> audioSources;
     quint32 addedAudioSources = 0;
     CallVideo *callVideo = nullptr;
+
+    std::function<VoiceChannelKind(Snowflake)> channelKindLookup;
+    bool disconnectSoundOnClose = false;
 
     mutable std::unique_ptr<IAudioBackend> audioBackend;
 };

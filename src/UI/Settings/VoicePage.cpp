@@ -8,9 +8,10 @@
 
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDesktopServices>
+#include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
-#include <QMessageBox>
 #include <QFormLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -18,6 +19,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QSlider>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <functional>
@@ -28,6 +30,7 @@ namespace UI {
 namespace {
 
 using Core::Audio::AudioDeviceInfo;
+using Core::Audio::Sound;
 using Core::Audio::VoiceSettings;
 namespace VolumeCurve = Core::Audio::VolumeCurve;
 
@@ -80,6 +83,36 @@ void fillDeviceCombo(QComboBox *combo, const QList<AudioDeviceInfo> &devices, co
     for (const AudioDeviceInfo &device : devices)
         combo->addItem(device.description, device.id);
     combo->setCurrentIndex(qMax(0, combo->findData(chosen)));
+}
+
+QString soundTitle(Sound sound)
+{
+    switch (sound) {
+    case Sound::UserJoin:
+        return VoicePage::tr("User join");
+    case Sound::UserLeave:
+        return VoicePage::tr("User leave");
+    case Sound::Disconnect:
+        return VoicePage::tr("Disconnect");
+    case Sound::Message:
+        return VoicePage::tr("Direct message");
+    }
+    return {};
+}
+
+QString problemText(Core::Audio::SoundFileProblem problem)
+{
+    switch (problem) {
+    case Core::Audio::SoundFileProblem::NotWavMp3OrFlac:
+        return VoicePage::tr("Pick a WAV, MP3 or FLAC file.");
+    case Core::Audio::SoundFileProblem::TooBig:
+        return VoicePage::tr("That file is over %1 MB.").arg(Core::Audio::MAX_SOUND_FILE_MB);
+    case Core::Audio::SoundFileProblem::NotASound:
+        return VoicePage::tr("That file can't be read as a sound.");
+    case Core::Audio::SoundFileProblem::NotSaved:
+        return VoicePage::tr("The sounds folder can't be written to.");
+    }
+    return {};
 }
 
 QLabel *restartNote(QWidget *parent)
@@ -161,17 +194,36 @@ VoicePage::VoicePage(QWidget *parent)
     });
 #endif
 
-    auto *joinLeaveSounds = new QCheckBox(tr("Play sounds when people join or leave"), this);
+    auto *joinLeaveSounds = new QCheckBox(tr("Play join and leave sounds"), this);
     joinLeaveSounds->setChecked(settings.joinLeaveSounds);
     form->addRow(joinLeaveSounds);
-    connect(joinLeaveSounds, &QCheckBox::toggled, this, [this](bool enabled) {
+
+    auto *sounds = new QWidget(this);
+    QFormLayout *soundsForm = newForm();
+    sounds->setLayout(soundsForm);
+    for (Sound sound : Core::Audio::ALL_SOUNDS) {
+        if (sound != Sound::Message) // has its own setting, so it stays changeable with these off
+            addSoundRow(soundsForm, sounds, sound);
+    }
+    auto *openSounds = new QPushButton(tr("Open sounds folder"), sounds);
+    openSounds->setToolTip(tr("A .wav, .mp3 or .flac named user_join, user_leave, disconnect or message1 here plays instead of the built-in one"));
+    auto *openSoundsRow = new QHBoxLayout();
+    openSoundsRow->addWidget(openSounds);
+    openSoundsRow->addStretch(1);
+    soundsForm->addRow(openSoundsRow);
+    connect(openSounds, &QPushButton::clicked, this, [] {
+        const QString folder = Core::Audio::customSoundsFolder();
+        QDir().mkpath(folder);
+        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
+    });
+    sounds->setEnabled(settings.joinLeaveSounds);
+    form->addRow(sounds);
+    connect(joinLeaveSounds, &QCheckBox::toggled, this, [this, sounds](bool enabled) {
         settings.joinLeaveSounds = enabled;
+        sounds->setEnabled(enabled);
         settings.saveAndApply();
     });
-
-    form->addRow(tr("Join sound"), soundRow(Core::Audio::VoiceCue::Join));
-    form->addRow(tr("Leave sound"), soundRow(Core::Audio::VoiceCue::Leave));
-    form->addRow(tr("Message sound"), soundRow(Core::Audio::VoiceCue::Message));
+    addSoundRow(form, this, Sound::Message);
 
     addHotkeySettings(form);
 
@@ -242,54 +294,59 @@ VoicePage::VoicePage(QWidget *parent)
 
 VoicePage::~VoicePage() = default;
 
-// the sound for a cue: the built-in chime or a WAV file, with a button to hear it
-QWidget *VoicePage::soundRow(Core::Audio::VoiceCue cue)
+void VoicePage::addSoundRow(QFormLayout *form, QWidget *parent, Sound sound)
 {
-    using namespace Core::Audio;
+    auto *field = new QWidget(parent);
+    auto *row = new QHBoxLayout(field);
+    row->setContentsMargins(0, 0, 0, 0);
+    auto *file = new QLabel(field);
+    row->addWidget(file, 1);
+    auto *play = new QPushButton(tr("Play"), field);
+    row->addWidget(play);
+    auto *change = new QPushButton(tr("Change…"), field);
+    row->addWidget(change);
+    auto *reset = new QPushButton(tr("Reset"), field);
+    row->addWidget(reset);
+    form->addRow(soundTitle(sound), field);
 
-    auto *row = new QWidget(this);
-    auto *layout = new QHBoxLayout(row);
-    layout->setContentsMargins(0, 0, 0, 0);
-
-    auto *name = new QLabel(row);
-    auto *choose = new QPushButton(tr("Choose..."), row);
-    auto *reset = new QPushButton(tr("Default"), row);
-    auto *play = new QPushButton(tr("Play"), row);
-    layout->addWidget(name, 1);
-    layout->addWidget(play);
-    layout->addWidget(choose);
-    layout->addWidget(reset);
-
-    auto refresh = [name, reset, cue] {
-        const QString path = voiceCueSoundPath(cue);
-        name->setText(path.isEmpty() ? tr("Built-in") : QFileInfo(path).fileName());
-        name->setToolTip(path);
-        reset->setEnabled(!path.isEmpty());
+    auto refresh = [sound, file, reset] {
+        const QString custom = Core::Audio::customSoundFile(sound);
+        file->setText(custom.isEmpty() ? tr("Built-in") : QFileInfo(custom).fileName());
+        file->setToolTip(QDir::toNativeSeparators(custom));
+        reset->setEnabled(!custom.isEmpty());
     };
     refresh();
+    soundRowRefreshers.push_back(refresh);
 
-    connect(play, &QPushButton::clicked, this, [this, cue] {
-        testBackend->setOutputDevice(settings.outputDevice);
-        previewPlayer.play(testBackend.get(), voiceCueFrames(cue));
-    });
-    connect(choose, &QPushButton::clicked, this, [this, cue, refresh] {
-        const QString current = voiceCueSoundPath(cue);
-        const QString path = QFileDialog::getOpenFileName(this, tr("Choose a sound"), current.isEmpty() ? QString() : QFileInfo(current).absolutePath(),
-                                                          tr("WAV files (*.wav)"));
-        if (path.isEmpty())
-            return;
-        QString error;
-        if (!setVoiceCueSoundPath(cue, path, &error)) {
-            QMessageBox::warning(this, tr("Can't use this sound"), error);
-            return;
-        }
+    connect(play, &QPushButton::clicked, this, [this, sound] { playSound(sound); });
+    connect(reset, &QPushButton::clicked, this, [sound, refresh] {
+        Core::Audio::resetCustomSound(sound);
         refresh();
     });
-    connect(reset, &QPushButton::clicked, this, [cue, refresh] {
-        setVoiceCueSoundPath(cue, QString());
-        refresh();
+    connect(change, &QPushButton::clicked, this, [this, sound, file, refresh] {
+        auto *dialog = new QFileDialog(this, tr("Choose a sound"), QString(), tr("Sounds (*.wav *.mp3 *.flac)"));
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setFileMode(QFileDialog::ExistingFile);
+        connect(dialog, &QFileDialog::fileSelected, this, [sound, file, refresh](const QString &path) {
+            const std::optional<Core::Audio::SoundFileProblem> problem = Core::Audio::setCustomSound(sound, path);
+            refresh();
+            if (problem)
+                file->setText(problemText(*problem));
+        });
+        dialog->open();
     });
-    return row;
+}
+
+void VoicePage::playSound(Sound sound)
+{
+    Core::Audio::playSoundOn(*testBackend, Core::Audio::loadSound(sound), settings.outputDevice, settings.outputVolume);
+}
+
+void VoicePage::showEvent(QShowEvent *event)
+{
+    for (const std::function<void()> &refresh : soundRowRefreshers)
+        refresh();
+    QWidget::showEvent(event);
 }
 
 void VoicePage::addHotkeySettings(QFormLayout *form)
