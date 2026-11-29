@@ -217,6 +217,7 @@ Client::Client(const QString &token, const QString &gatewayUrl, const QString &b
     connect(gateway, &Gateway::gatewayPresenceUpdate, this, &Client::presenceUpdated);
     connect(gateway, &Gateway::gatewayPresencesReplace, this, &Client::presencesReplaced);
     connect(gateway, &Gateway::gatewaySessionsReplace, this, &Client::sessionsReplaced);
+    connect(gateway, &Gateway::gatewaySessionsReplace, this, &Client::onSessionsReplaced);
     connect(gateway, &Gateway::reconnecting, this, [this](int attempt) {
         setState(Core::ConnectionState::Connecting);
         emit reconnecting(attempt);
@@ -1638,10 +1639,33 @@ void Client::setAutoIdle(bool idle)
         sendPresence();
 }
 
+void Client::onSessionsReplaced(const QList<UserSession> &sessions)
+{
+    // like the official client, a computer nobody is using only shows the user as Idle while none of
+    // their other sessions (another computer, the phone) is in use; in use means active and not Idle
+    const QString self = gateway->currentSessionId();
+    bool other = false;
+    for (const UserSession &session : sessions) {
+        if (session.isAggregate() || (session.sessionId.hasValue() && session.sessionId.get() == self))
+            continue;
+        if (session.active.hasValue() && session.active.get() && session.statusType() != StatusType::IDLE)
+            other = true;
+    }
+    if (other == otherSessionActive)
+        return;
+    otherSessionActive = other;
+    if (autoIdleSinceMs > 0 && currentStatus() == QLatin1String("online"))
+        sendPresence();
+}
+
 void Client::sendPresence()
 {
-    const bool idle = autoIdleSinceMs > 0 && currentStatus() == QLatin1String("online");
-    gateway->sendPresenceUpdate(idle ? QStringLiteral("idle") : currentStatus(), currentCustomStatus(), idle ? autoIdleSinceMs : 0);
+    // away from this computer: always say so (Discord sends pushes to the phone then), but only show
+    // Idle when no other session is in use, so the computer or phone being used decides the status
+    const bool away = autoIdleSinceMs > 0;
+    const bool idle = away && !otherSessionActive && currentStatus() == QLatin1String("online");
+    gateway->sendPresenceUpdate(idle ? QStringLiteral("idle") : currentStatus(), currentCustomStatus(),
+                                away ? autoIdleSinceMs : 0, away);
 }
 
 void Client::setStatus(const QString &status)

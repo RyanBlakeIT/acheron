@@ -443,6 +443,9 @@ private slots:
 
 private:
     qint64 autoIdleSinceMs = 0;
+    // another of the user's sessions is in use, so being idle here doesn't make them Idle
+    bool otherSessionActive = false;
+    void onSessionsReplaced(const QList<UserSession> &sessions);
     void sendPresence();
 
     void fetchMessages(Snowflake channelId, QUrlQuery query, int limit, MessagesCallback callback);

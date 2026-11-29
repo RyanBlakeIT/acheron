@@ -84,16 +84,19 @@ GeneralPage::GeneralPage(QWidget *parent)
     autoIdleCheckbox->setToolTip(tr("Only while your status is Online, and not during voice calls, like the official client."));
     auto *autoIdleMinutes = new QSpinBox(this);
     autoIdleMinutes->setRange(1, 720);
-    autoIdleMinutes->setSuffix(tr(" min without keyboard or mouse input"));
     autoIdleMinutes->setValue(QSettings().value("presence/auto_idle_minutes", 10).toInt());
     autoIdleMinutes->setEnabled(autoIdleCheckbox->isChecked());
+    auto *autoIdleUnit = new QLabel(tr("minutes without keyboard or mouse input"), this);
+    autoIdleUnit->setEnabled(autoIdleCheckbox->isChecked());
     autoIdleRow->addWidget(autoIdleCheckbox);
     autoIdleRow->addWidget(autoIdleMinutes);
+    autoIdleRow->addWidget(autoIdleUnit);
     autoIdleRow->addStretch(1);
     layout->addLayout(autoIdleRow);
-    connect(autoIdleCheckbox, &QCheckBox::toggled, this, [autoIdleMinutes](bool checked) {
+    connect(autoIdleCheckbox, &QCheckBox::toggled, this, [autoIdleMinutes, autoIdleUnit](bool checked) {
         QSettings().setValue("presence/auto_idle", checked);
         autoIdleMinutes->setEnabled(checked);
+        autoIdleUnit->setEnabled(checked);
     });
     connect(autoIdleMinutes, qOverload<int>(&QSpinBox::valueChanged), this,
             [](int minutes) { QSettings().setValue("presence/auto_idle_minutes", minutes); });

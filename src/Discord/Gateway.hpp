@@ -54,7 +54,8 @@ public:
                              const QList<QPair<Core::Snowflake, Core::Snowflake>> &threads);
     void sendVoiceStateUpdate(Core::Snowflake guildId, Core::Snowflake channelId, bool selfMute, bool selfDeaf, bool selfVideo);
     void sendCallConnect(Core::Snowflake channelId);
-    void sendPresenceUpdate(const QString &status, const QString &customStatus, qint64 idleSinceMs = 0);
+    void sendPresenceUpdate(const QString &status, const QString &customStatus, qint64 idleSinceMs = 0, bool afk = false);
+    [[nodiscard]] QString currentSessionId();
     void sendStreamCreate(const StreamKey &channel, const std::optional<QString> &preferredRegion);
     void sendStreamDelete(const QString &streamKey);
     void sendStreamWatch(const QString &streamKey);

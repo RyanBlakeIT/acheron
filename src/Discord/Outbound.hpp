@@ -251,8 +251,10 @@ struct PresenceUpdateData : Core::JsonUtils::JsonObject
     Field<QString> status;
     // empty for none
     Field<QString> customStatus;
-    // when the user went idle (ms since epoch), set only while Acheron reports them idle on its own
+    // when the user went idle (ms since epoch), set only while Acheron sees no input on its own
     qint64 idleSinceMs = 0;
+    // away from the computer: Discord pushes notifications to mobile
+    bool afk = false;
 
     Core::OrderedJson toJson() const
     {
@@ -268,7 +270,7 @@ struct PresenceUpdateData : Core::JsonUtils::JsonObject
             activities.append(custom);
         }
         obj.insert("activities", activities);
-        obj.insert("afk", idleSinceMs > 0); // away from the computer: Discord pushes notifications to mobile
+        obj.insert("afk", afk);
         return obj;
     }
 };

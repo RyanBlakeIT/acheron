@@ -842,13 +842,20 @@ void Gateway::sendVoiceStateUpdate(Core::Snowflake guildId, Core::Snowflake chan
     sendPayload(voiceStateUpdate(guildId, channelId, selfMute, selfDeaf, selfVideo).toJson());
 }
 
-void Gateway::sendPresenceUpdate(const QString &status, const QString &customStatus, qint64 idleSinceMs)
+void Gateway::sendPresenceUpdate(const QString &status, const QString &customStatus, qint64 idleSinceMs, bool afk)
 {
     PresenceUpdate msg;
     msg.status = status;
     msg.customStatus = customStatus;
     msg.idleSinceMs = idleSinceMs;
+    msg.afk = afk;
     sendPayload(msg.toJson());
+}
+
+QString Gateway::currentSessionId()
+{
+    std::lock_guard<std::mutex> lock(sessionMutex);
+    return sessionId;
 }
 
 void Gateway::sendCallConnect(Core::Snowflake channelId)
