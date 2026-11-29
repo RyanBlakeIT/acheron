@@ -21,6 +21,11 @@ ouwou/acheron rarely conflicts.
   scheduled task and shortcut. Command line: `--check [--manual]`, `--skip <run>`,
   `--install <run> [--wait-pid <pid>] [--relaunch]`, `--rollback`, `--source Upstream|Fork`,
   `--flavor <name>`, `--fork-repo <owner/repo>`.
+  Downloads come from the fork's `nightly` release first, then nightly.link, so either one
+  being down doesn't stop updates.
+- `.github/workflows/publish-nightly.yml` - after each successful master build (x64 and ARM64),
+  puts the run's Windows artifact zips on the `nightly` release as `<artifact>-<run id>.zip`
+  (the same bytes, so the SHA-256 check still matches), keeping the newest three runs of each.
 
 Fork-only workflows: `.github/workflows/sync-upstream.yml` (daily merge of
 ouwou/acheron) and `.github/workflows/build-windows-arm64.yml` (native ARM64 build).

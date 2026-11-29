@@ -1,0 +1,63 @@
+name: Publish nightly
+
+# Fork-only: after a successful build of master, put its Windows zips on the "nightly"
+# release, so the built-in updater can download them straight from GitHub without signing
+# in. It falls back to nightly.link, so either one being down doesn't stop updates.
+#
+# The files are the exact artifact zips GitHub stored for the run (named
+# <artifact>-<run id>.zip), so the SHA-256 GitHub reports for each artifact still matches.
+# The newest three runs of each artifact are kept.
+
+on:
+  workflow_run:
+    workflows: [Build, Build Windows ARM64]
+    types: [completed]
+    branches: [master]
+
+concurrency:
+  group: publish-nightly
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      TAG: nightly
+      KEEP: 3
+    steps:
+      - name: Upload the run's Windows zips to the nightly release
+        run: |
+          set -euo pipefail
+
+          if ! gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$REPO" --prerelease --target "${{ github.event.workflow_run.head_sha }}" \
+              --title "Nightly builds" \
+              --notes "Builds of master for Acheron's built-in updater, which downloads them from here (or from nightly.link if this is unavailable). Each file is <artifact>-<run id>.zip, the same zip as that run's artifact."
+          fi
+
+          gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts" --paginate \
+            -q '.artifacts[] | select(.expired | not) | select(.name | startswith("acheron-windows")) | "\(.id) \(.name)"' |
+          while read -r id name; do
+            file="$RUNNER_TEMP/$name-$RUN_ID.zip"
+            curl -sSfL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/actions/artifacts/$id/zip" -o "$file"
+            gh release upload "$TAG" "$file" -R "$REPO" --clobber
+            rm -f "$file"
+            echo "Published $name-$RUN_ID.zip"
+
+            # keep the newest $KEEP runs of this artifact
+            gh release view "$TAG" -R "$REPO" --json assets -q '.assets[].name' |
+              { grep -E "^${name}-[0-9]+\.zip$" || true; } |
+              sed -E "s/^${name}-([0-9]+)\.zip$/\1 &/" | sort -rn | tail -n "+$((KEEP + 1))" |
+              while read -r _ old; do
+                gh release delete-asset "$TAG" "$old" -R "$REPO" --yes
+                echo "Removed $old"
+              done
+          done

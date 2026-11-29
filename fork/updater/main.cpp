@@ -587,19 +587,34 @@ int install(State &state, const QString &runId, qint64 waitPid, bool relaunchAft
     QDir(downloads).removeRecursively();
     QDir().mkpath(downloads);
     const QString zipPath = downloads + QStringLiteral("/%1-%2.zip").arg(state.artifact(), runId);
-    const QString url = QStringLiteral("https://nightly.link/%1/actions/runs/%2/%3.zip").arg(state.repo(), runId, state.artifact());
-    log(QStringLiteral("Downloading ") + url);
+    // the same zip from two places, so either one being down doesn't stop updates: the fork's nightly
+    // release (straight from GitHub, published by publish-nightly.yml), then nightly.link
+    const QStringList urls = {
+        QStringLiteral("https://github.com/%1/releases/download/nightly/%3-%2.zip").arg(state.repo(), runId, state.artifact()),
+        QStringLiteral("https://nightly.link/%1/actions/runs/%2/%3.zip").arg(state.repo(), runId, state.artifact()),
+    };
     bool downloaded = false;
-    for (int attempt = 1; attempt <= 3 && !downloaded; attempt++) {
-        QFile zip(zipPath);
-        if (!zip.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            return fail(state, QStringLiteral("Couldn't write ") + zipPath, relaunchAfter && waitForExit(waitPid, 30000));
-        downloaded = get(url, &error, 60000, &zip).has_value();
-        if (!downloaded)
-            QThread::sleep(5UL * attempt);
+    QStringList errors;
+    for (const QString &url : urls) {
+        log(QStringLiteral("Downloading ") + url);
+        for (int attempt = 1; attempt <= 2 && !downloaded; attempt++) {
+            QFile zip(zipPath);
+            if (!zip.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                return fail(state, QStringLiteral("Couldn't write ") + zipPath, relaunchAfter && waitForExit(waitPid, 30000));
+            downloaded = get(url, &error, 60000, &zip).has_value();
+            if (!downloaded) {
+                log(QStringLiteral("Attempt %1 failed: %2").arg(attempt).arg(error));
+                if (error.contains(QLatin1String("HTTP 404")))
+                    break; // not there (an older build, or a repo without the release): no use retrying
+                QThread::sleep(5UL * attempt);
+            }
+        }
+        if (downloaded)
+            break;
+        errors << error;
     }
     if (!downloaded)
-        return fail(state, QStringLiteral("Download failed: ") + error, relaunchAfter && waitForExit(waitPid, 30000));
+        return fail(state, QStringLiteral("Download failed: ") + errors.join(QStringLiteral("; then ")), relaunchAfter && waitForExit(waitPid, 30000));
 
     {
         QFile zip(zipPath);
