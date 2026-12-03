@@ -6,9 +6,9 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QGuiApplication>
-#include <QInputDialog>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QDateTime>
 #include <QPointer>
 #include <QPushButton>
 #include <QSettings>
@@ -66,6 +66,7 @@
 #include "Dialogs/ReactionsPopup.hpp"
 #include "Dialogs/ConfirmPopup.hpp"
 #include "Requests/RequestsPage.hpp"
+#include "Dialogs/CustomStatusPopup.hpp"
 #include "Dialogs/UserProfilePopup.hpp"
 #include "StreamPreviewPopup.hpp"
 #ifdef ACHERON_HAVE_VIDEO
@@ -287,6 +288,7 @@ MainWindow::MainWindow(Session *session, QWidget *parent) : QMainWindow(parent),
 
     setupUi();
     setupMenu();
+    setupStatusMenu();
     applyCloseToTray();
 
     qApp->installEventFilter(this);
@@ -1075,6 +1077,9 @@ void MainWindow::setupPermanentConnections(Core::ClientInstance *instance)
     auto refreshRequests = [model = channelTreeModel, requestsAccountId] { model->refreshRequests(requestsAccountId); };
     connect(instance, &Core::ClientInstance::messageRequestsChanged, channelTreeModel, refreshRequests);
     connect(instance->relationships(), &Core::RelationshipManager::relationshipChanged, channelTreeModel, refreshRequests);
+    connect(instance->ownStatus(), &Core::OwnStatus::saveFailed, this, [this](const QString &error) {
+        QMessageBox::warning(this, tr("Failed to save status"), tr("Could not save your status.\nError: %1").arg(error));
+    });
 
     connect(instance, &Core::ClientInstance::channelCreated, this,
             [this, instance](const Discord::ChannelCreate &event) {
@@ -3151,45 +3156,6 @@ void MainWindow::restoreWindowState()
     }
 }
 
-// Show the accounts as Idle after a while away from the computer, like the official client
-void MainWindow::setupAutoIdle()
-{
-    idleMonitor = new IdleMonitor(this);
-    idleTimer = new QTimer(this);
-    connect(idleTimer, &QTimer::timeout, this, &MainWindow::checkAutoIdle);
-    idleTimer->start(AutoIdleCheckMs);
-}
-
-void MainWindow::checkAutoIdle()
-{
-    QSettings settings;
-    const bool enabled = settings.value("presence/auto_idle", true).toBool();
-    const qint64 afterMs = qint64(qBound(1, settings.value("presence/auto_idle_minutes", 10).toInt(), 720)) * 60 * 1000;
-    if (!enabled) {
-        setAutoIdle(false);
-        return;
-    }
-    const QPointer<MainWindow> self(this);
-    idleMonitor->query([self, afterMs](qint64 idleMs) {
-        if (!self)
-            return;
-        bool inCall = false; // talking without touching the keyboard isn't being away
-        for (const auto &instance : self->session->getClients())
-            inCall = inCall || (instance && instance->isInVoice());
-        self->setAutoIdle(idleMs >= afterMs && !inCall);
-    });
-}
-
-void MainWindow::setAutoIdle(bool idle)
-{
-    autoIdle = idle;
-    for (const auto &instance : session->getClients()) // each skips it if nothing changed, and new accounts catch up
-        if (instance)
-            instance->discord()->setAutoIdle(idle);
-    // while away, look again sooner so coming back shows as Online within seconds
-    idleTimer->setInterval(idle ? AutoIdleReturnCheckMs : AutoIdleCheckMs);
-}
-
 void MainWindow::setupMenu()
 {
     auto *menuBar = this->menuBar();
@@ -3202,48 +3168,6 @@ void MainWindow::setupMenu()
     connect(settingsAction, &QAction::triggered, this, &MainWindow::openSettingsWindow);
     viewMenu->addAction(settingsAction);
     viewMenu->addAction(updateChecker->checkAction()); // fork
-
-    // the account being viewed: its status and custom status (#127)
-    QMenu *statusMenu = menuBar->addMenu(tr("S&tatus"));
-    auto *statusGroup = new QActionGroup(statusMenu);
-    const std::pair<const char *, QString> statuses[] = {
-        { "online", tr("&Online") },
-        { "idle", tr("&Idle") },
-        { "dnd", tr("&Do Not Disturb") },
-        { "invisible", tr("In&visible") },
-    };
-    for (const auto &[status, label] : statuses) {
-        QAction *action = statusMenu->addAction(label);
-        action->setCheckable(true);
-        action->setData(QString::fromLatin1(status));
-        statusGroup->addAction(action);
-        connect(action, &QAction::triggered, this, [this, status = QString::fromLatin1(status)]() {
-            if (currentInstance)
-                currentInstance->discord()->setStatus(status);
-        });
-    }
-    statusMenu->addSeparator();
-    setupAutoIdle();
-    QAction *customStatusAction = statusMenu->addAction(tr("Set &Custom Status..."));
-    connect(customStatusAction, &QAction::triggered, this, [this]() {
-        if (!currentInstance)
-            return;
-        bool ok = false;
-        const QString text = QInputDialog::getText(this, tr("Custom Status"),
-                                                   tr("What's happening? Leave it empty to clear it."),
-                                                   QLineEdit::Normal, currentInstance->discord()->currentCustomStatus(), &ok);
-        if (ok && currentInstance)
-            currentInstance->discord()->setCustomStatus(text);
-    });
-    connect(statusMenu, &QMenu::aboutToShow, this, [this, statusGroup, customStatusAction]() {
-        const bool haveAccount = currentInstance != nullptr;
-        const QString current = haveAccount ? currentInstance->discord()->currentStatus() : QString();
-        for (QAction *action : statusGroup->actions()) {
-            action->setEnabled(haveAccount);
-            action->setChecked(action->data().toString() == current);
-        }
-        customStatusAction->setEnabled(haveAccount);
-    });
 
     viewMenu->addSeparator();
 
@@ -3307,6 +3231,107 @@ void MainWindow::setupMenu()
         if (currentInstance)
             currentInstance->discord()->debugForceReidentify();
     });
+}
+
+// show the accounts as Idle after a while away from the computer, like the official client
+void MainWindow::setupAutoIdle()
+{
+    idleMonitor = new IdleMonitor(this);
+    idleTimer = new QTimer(this);
+    connect(idleTimer, &QTimer::timeout, this, &MainWindow::checkAutoIdle);
+    idleTimer->start(AutoIdleCheckMs);
+}
+
+void MainWindow::checkAutoIdle()
+{
+    QSettings settings;
+    const bool enabled = settings.value("presence/auto_idle", true).toBool();
+    const qint64 afterMs = qint64(qBound(1, settings.value("presence/auto_idle_minutes", 10).toInt(), 720)) * 60 * 1000;
+    if (!enabled) {
+        setAway(0);
+        return;
+    }
+    const QPointer<MainWindow> self(this);
+    idleMonitor->query([self, afterMs](qint64 idleMs) {
+        if (!self)
+            return;
+        bool inCall = false; // talking without touching the keyboard isn't being away
+        for (const auto &instance : self->session->getClients())
+            inCall = inCall || (instance && instance->isInVoice());
+        if (idleMs < afterMs || inCall)
+            self->setAway(0);
+        else if (self->awaySinceMs == 0)
+            self->setAway(QDateTime::currentMSecsSinceEpoch() - idleMs);
+        else
+            self->setAway(self->awaySinceMs);
+    });
+}
+
+void MainWindow::setAway(qint64 sinceMs)
+{
+    awaySinceMs = sinceMs;
+    for (const auto &instance : session->getClients()) // each skips it if nothing changed, and new accounts catch up
+        if (instance)
+            instance->ownStatus()->setAway(sinceMs);
+    // while away, look again sooner so coming back shows as Online within seconds
+    idleTimer->setInterval(sinceMs > 0 ? AutoIdleReturnCheckMs : AutoIdleCheckMs);
+}
+
+void MainWindow::setupStatusMenu()
+{
+    QMenu *statusMenu = menuBar()->addMenu(tr("S&tatus"));
+    auto *statusGroup = new QActionGroup(statusMenu);
+    const std::pair<QString, QString> statuses[] = {
+        { QStringLiteral("online"), tr("&Online") },
+        { QStringLiteral("idle"), tr("&Idle") },
+        { QStringLiteral("dnd"), tr("&Do Not Disturb") },
+        { QStringLiteral("invisible"), tr("In&visible") },
+    };
+    for (const auto &[status, label] : statuses) {
+        QAction *action = statusMenu->addAction(label);
+        action->setCheckable(true);
+        action->setData(status);
+        statusGroup->addAction(action);
+    }
+    connect(statusGroup, &QActionGroup::triggered, this, [this](QAction *action) {
+        if (currentInstance)
+            currentInstance->ownStatus()->setStatus(action->data().toString());
+    });
+
+    statusMenu->addSeparator();
+    setupAutoIdle();
+    QAction *customStatusAction = statusMenu->addAction(tr("Set &Custom Status..."));
+    connect(customStatusAction, &QAction::triggered, this, &MainWindow::openCustomStatusPopup);
+
+    connect(statusMenu, &QMenu::aboutToShow, this, [this, statusGroup, customStatusAction]() {
+        const bool loaded = currentInstance && currentInstance->ownStatus()->isLoaded();
+        const QString current = loaded ? currentInstance->ownStatus()->status() : QString();
+        statusGroup->setEnabled(loaded);
+        for (QAction *action : statusGroup->actions())
+            action->setChecked(action->data().toString() == current);
+        customStatusAction->setEnabled(loaded);
+    });
+}
+
+void MainWindow::openCustomStatusPopup()
+{
+    if (!currentInstance || !currentInstance->ownStatus()->isLoaded())
+        return;
+
+    const Proto::CustomStatus custom = currentInstance->ownStatus()->customStatus().value_or(Proto::CustomStatus());
+    const QString emoji = custom.emojiId ? ":" + custom.emojiName + ":" : custom.emojiName;
+
+    auto *popup = new CustomStatusPopup(custom.text, emoji, this);
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    connect(popup, &QDialog::accepted, this, [this, popup, accountId = currentInstance->accountId()]() {
+        ClientInstance *instance = session->client(accountId);
+        if (!instance || !instance->ownStatus()->isLoaded()) {
+            QMessageBox::warning(this, tr("Failed to save status"), tr("This account is not connected."));
+            return;
+        }
+        instance->ownStatus()->setCustomStatus(popup->text(), popup->keepsEmoji());
+    });
+    popup->open();
 }
 
 void MainWindow::openAccountsWindow()

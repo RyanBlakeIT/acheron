@@ -172,9 +172,11 @@ private:
 private:
     void setupUi();
     void setupMenu();
+    void setupStatusMenu();
+    void openCustomStatusPopup();
     void setupAutoIdle();
     void checkAutoIdle();
-    void setAutoIdle(bool idle);
+    void setAway(qint64 sinceMs);
 
     [[nodiscard]] TabEntry makeTabEntry(ChannelNode *node, ChannelNode *accountNode) const;
 
@@ -360,7 +362,7 @@ private:
     static constexpr int AutoIdleReturnCheckMs = 3 * 1000;
     class IdleMonitor *idleMonitor = nullptr;
     QTimer *idleTimer = nullptr;
-    bool autoIdle = false;
+    qint64 awaySinceMs = 0;
 };
 
 } // namespace UI

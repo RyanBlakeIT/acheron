@@ -54,7 +54,8 @@ public:
                              const QList<QPair<Core::Snowflake, Core::Snowflake>> &threads);
     void sendVoiceStateUpdate(Core::Snowflake guildId, Core::Snowflake channelId, bool selfMute, bool selfDeaf, bool selfVideo);
     void sendCallConnect(Core::Snowflake channelId);
-    void sendPresenceUpdate(const QString &status, const QString &customStatus, qint64 idleSinceMs = 0, bool afk = false);
+    void sendPresenceUpdate(const UpdatePresence &presence);
+    // this connection's session, to tell it apart from the user's others
     [[nodiscard]] QString currentSessionId();
     void sendStreamCreate(const StreamKey &channel, const std::optional<QString> &preferredRegion);
     void sendStreamDelete(const QString &streamKey);
@@ -80,6 +81,7 @@ signals:
 
     void gatewayHello();
     void gatewayReady(const Ready &data);
+    void gatewayResumed();
     void gatewayReadySupplemental(const ReadySupplemental &data);
     void gatewayMessageCreate(const Message &data);
     void gatewayMessageUpdate(const Message &data);

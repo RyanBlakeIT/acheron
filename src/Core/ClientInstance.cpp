@@ -99,6 +99,11 @@ ClientInstance::ClientInstance(const AccountInfo &info,
     presenceManager = new PresenceManager(this);
     emojiManager = new EmojiManager(client, this, this);
     favoriteGifManager = new FavoriteGifs(client, this);
+    ownStatusManager = new OwnStatus(
+            { [this](const Discord::UpdatePresence &presence) { client->sendPresenceUpdate(presence); },
+              [this](const QByteArray &patch, Discord::SettingsPatchCallback done) { client->patchSettings(patch, std::move(done)); },
+              [this](Snowflake emojiId) { return customStatusEmoji(emojiId); } },
+            this);
     messageManager->setEmojiManager(emojiManager);
 
     callStore = new CallStore(this);
@@ -212,7 +217,6 @@ ClientInstance::ClientInstance(const AccountInfo &info,
 
         presenceManager->setSelfUserId(ready.user->id.get());
         presenceManager->reset();
-        presenceManager->applyProtoStatus(client->getSettings());
         if (ready.mergedPresences.hasValue())
             presenceManager->loadMergedPresences(ready.mergedPresences.get(), guildIds);
 
@@ -239,6 +243,8 @@ ClientInstance::ClientInstance(const AccountInfo &info,
             }
         }
         emit messageRequestsChanged();
+
+        ownStatusManager->handleReady(client->getSettings());
 
         emit detailsUpdated(account);
         emit this->ready(ready);
@@ -310,15 +316,30 @@ ClientInstance::ClientInstance(const AccountInfo &info,
     connect(client, &Discord::Client::frecencySettingsReceived, emojiManager, &EmojiManager::onFrecencySettingsReceived);
     connect(client, &Discord::Client::userSettingsProtoUpdated, favoriteGifManager, &FavoriteGifs::onUserSettingsProtoUpdated);
     connect(client, &Discord::Client::frecencySettingsReceived, favoriteGifManager, &FavoriteGifs::onFrecencySettingsReceived);
-    connect(client, &Discord::Client::settingsChanged, this, [this]() { presenceManager->applyProtoStatus(client->getSettings()); });
+
+    connect(client, &Discord::Client::settingsChanged, this, [this]() { ownStatusManager->handleSettingsChanged(client->getSettings()); });
+    connect(client, &Discord::Client::resumed, ownStatusManager, &OwnStatus::handleResumed);
+    connect(client, &Discord::Client::reconnecting, ownStatusManager, &OwnStatus::handleReconnecting);
+    connect(client, &Discord::Client::guildEmojisUpdated, ownStatusManager, &OwnStatus::updatePresence);
+    connect(ownStatusManager, &OwnStatus::changed, this, [this]() { presenceManager->applyOwnStatus(*ownStatusManager); });
 
     connect(client, &Discord::Client::presenceUpdated, presenceManager, &PresenceManager::onPresenceUpdate);
     connect(client, &Discord::Client::presencesReplaced, presenceManager, &PresenceManager::onPresencesReplace);
     connect(client, &Discord::Client::sessionsReplaced, presenceManager, &PresenceManager::onSessionsReplace);
+    connect(client, &Discord::Client::sessionsReplaced, ownStatusManager, [this](const QList<Discord::UserSession> &sessions) {
+        // in use: active and not Idle, leaving out the combined one and this connection's own
+        const QString own = client->gatewaySessionId();
+        const bool inUse = std::any_of(sessions.begin(), sessions.end(), [&own](const Discord::UserSession &session) {
+            return !session.isAggregate() && !(session.sessionId.hasValue() && session.sessionId.get() == own) &&
+                   session.active.hasValue() && session.active.get() && session.statusType() != Discord::StatusType::IDLE;
+        });
+        ownStatusManager->setOtherSessionInUse(inUse);
+    });
     connect(client, &Discord::Client::guildCreated, presenceManager, &PresenceManager::onGuildCreated);
     connect(client, &Discord::Client::guildMembersChunk, presenceManager, &PresenceManager::onGuildMembersChunk);
 
     connect(client, &Discord::Client::guildCreated, this, &ClientInstance::onGuildCreated);
+    connect(client, &Discord::Client::guildCreated, ownStatusManager, &OwnStatus::updatePresence);
     connect(client, &Discord::Client::guildUpdated, this, &ClientInstance::onGuildUpdated);
     connect(client, &Discord::Client::guildDeleted, this, &ClientInstance::onGuildDeleted);
     connect(client, &Discord::Client::channelCreated, this, &ClientInstance::onChannelCreated);
@@ -1700,6 +1721,24 @@ RelationshipManager *ClientInstance::relationships() const
 PresenceManager *ClientInstance::presences() const
 {
     return presenceManager;
+}
+
+OwnStatus *ClientInstance::ownStatus() const
+{
+    return ownStatusManager;
+}
+
+std::optional<Discord::CustomStatusEmoji> ClientInstance::customStatusEmoji(Snowflake emojiId) const
+{
+    const std::optional<Discord::Emoji> found = emojiManager->usableCustomEmoji(emojiId);
+    if (!found)
+        return std::nullopt;
+
+    Discord::CustomStatusEmoji emoji;
+    emoji.id = emojiId;
+    emoji.name = found->name.get();
+    emoji.animated = found->animated.valueOr(false);
+    return emoji;
 }
 
 MemberListManager *ClientInstance::memberList() const

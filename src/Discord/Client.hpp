@@ -24,6 +24,7 @@
 #include "GuildRequests.hpp"
 #include "HttpClient.hpp"
 #include "MessageQueue.hpp"
+#include "SettingsPatch.hpp"
 #include "ClientIdentity.hpp"
 
 using Acheron::Core::Snowflake;
@@ -249,15 +250,10 @@ public:
 
     [[nodiscard]] const Proto::PreloadedUserSettings &getSettings() const;
 
-    // saved to the account's settings, which every session follows, and shown at once through the gateway
-    // status: "online", "idle", "dnd" or "invisible"
-    void setStatus(const QString &status);
-    // empty clears it
-    void setCustomStatus(const QString &text);
-    [[nodiscard]] QString currentStatus() const;
-    // reported as Idle (and away) while there's no input, when the chosen status is Online
-    void setAutoIdle(bool idle);
-    [[nodiscard]] QString currentCustomStatus() const;
+    // partialProto holds whole top-level fields, anything missing inside one is reset
+    void patchSettings(const QByteArray &partialProto, SettingsPatchCallback callback);
+    void sendPresenceUpdate(const UpdatePresence &presence);
+    [[nodiscard]] QString gatewaySessionId() const;
     [[nodiscard]] const User &getMe() const;
     [[nodiscard]] bool isPremium() const;
 
@@ -410,6 +406,7 @@ signals:
     void attachmentUploadProgress(const QString &nonce, int fileIndex, qint64 sent, qint64 total);
 
     void reconnecting(int attempt);
+    void resumed();
     void errorOccurred(const QString &errorStr);
     void authenticationFailed();
     void heartbeatSessionChanged(const HeartbeatSession &session);
@@ -442,14 +439,9 @@ private slots:
     void onGatewayUserSettingsProtoUpdate(const UserSettingsProtoUpdate &event);
 
 private:
-    qint64 autoIdleSinceMs = 0;
-    // another of the user's sessions is in use, so being idle here doesn't make them Idle
-    bool otherSessionActive = false;
-    void onSessionsReplaced(const QList<UserSession> &sessions);
-    void sendPresence();
-
     void fetchMessages(Snowflake channelId, QUrlQuery query, int limit, MessagesCallback callback);
     void indexGuildMappings(const GatewayGuild &guild);
+    void replaceSettings(Proto::PreloadedUserSettings updated);
     void applyDiscordLocale();
     void updateActiveState();
     void syncHeartbeatSession();
