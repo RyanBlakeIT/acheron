@@ -341,6 +341,7 @@ private:
     QPixmap previewPixmap(Snowflake attachmentId, const QImage &image, const QSize &displaySize) const;
     void prunePreviewCaches(const Discord::Message &msg);
     void refreshRowsShowingSticker(const QUrl &stickerUrl);
+    void refreshRowsShowingAttachment(const QUrl &proxyUrl);
 
     Core::ImageManager *imageManager;
     QVector<Discord::Message> messages;
