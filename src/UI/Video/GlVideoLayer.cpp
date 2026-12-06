@@ -212,7 +212,9 @@ void GlVideoLayer::setupGl()
     glBindTexture(GL_TEXTURE_2D, 0);
 
 #ifdef Q_OS_WIN
-    if (usable && plainProgram->isLinked() && QSettings().value(DIRECT_FRAMES_KEY, true).toBool() && D3D11GlBridge::contextSupportsIt()) {
+    // Fork: off unless turned on. Handing Direct3D frames straight to OpenGL (WGL_NV_DX_interop) drew
+    // streams black and crashed in NVIDIA's Direct3D driver when one closed (ouwou/acheron#186)
+    if (usable && plainProgram->isLinked() && QSettings().value(DIRECT_FRAMES_KEY, false).toBool() && D3D11GlBridge::contextSupportsIt()) {
         if (auto worker = CardWorker::sharingWith(context())) {
             card = std::make_shared<CardPicture>(std::move(worker));
             frames->setCard(card);
