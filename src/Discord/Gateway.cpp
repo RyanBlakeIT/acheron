@@ -812,7 +812,17 @@ void Gateway::handleSessionsReplace(const Inbound &data)
     for (const QJsonValue &value : array)
         sessions.append(UserSession::fromJson(value.toObject()));
 
-    qCDebug(LogDiscord) << "SESSIONS_REPLACE:" << sessions.size() << "sessions";
+    // which connection says what: the dot for yourself shows the "all" one, worked out by Discord
+    QStringList summary;
+    for (const QJsonValue &value : array) {
+        const QJsonObject obj = value.toObject();
+        const QJsonObject info = obj.value("client_info").toObject();
+        summary << QStringLiteral("%1(%2/%3) %4%5")
+                           .arg(obj.value("session_id").toString().left(8), info.value("client").toString(),
+                                info.value("os").toString(), obj.value("status").toString(),
+                                obj.value("active").toBool() ? QStringLiteral(" active") : QString());
+    }
+    qCInfo(LogDiscord).noquote() << "SESSIONS_REPLACE: own" << currentSessionId().left(8) << "|" << summary.join(", ");
     emit gatewaySessionsReplace(sessions);
 }
 
@@ -846,6 +856,9 @@ void Gateway::sendVoiceStateUpdate(Core::Snowflake guildId, Core::Snowflake chan
 void Gateway::sendPresenceUpdate(const UpdatePresence &presence)
 {
     PresenceUpdate msg{ presence };
+    qCInfo(LogDiscord).noquote() << "Sending presence: status" << presence.status.get() << "since"
+                                 << (presence.since.hasValue() ? presence.since.get() : 0) << "afk"
+                                 << (presence.afk.hasValue() && presence.afk.get());
     sendPayload(msg.toJson());
 }
 
