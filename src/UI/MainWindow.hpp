@@ -97,6 +97,7 @@ private slots:
 
 private:
     void switchActiveInstance(Core::ClientInstance *instance);
+    void applyMessageTimeFormat();
     void detachInstance(Core::Snowflake accountId);
     void setupPermanentConnections(Core::ClientInstance *instance);
     void switchToTabEntry(const TabEntry &entry);
