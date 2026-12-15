@@ -58,6 +58,7 @@
 #include "Discord/Events.hpp"
 #include "TypingIndicator.hpp"
 #include "SlowModeIndicator.hpp"
+#include "WindowPlacement.hpp"
 #include "ConnectionBanner.hpp"
 #include "ChannelTopicLine.hpp"
 #include "TrayIcon.hpp"
@@ -253,6 +254,8 @@ MainWindow::MainWindow(Session *session, QWidget *parent) : QMainWindow(parent),
 
     chatModel->setRoleColorResolver(
             [this](Snowflake userId, Snowflake guildId) { return resolveRoleColor(userId, guildId); });
+
+    chatModel->setMarkdownRenderer([this](const QString &text, const Core::Markdown::ParseState &surface, Core::Markdown::HtmlLayout layout) { return renderMarkdown(text, surface, layout); });
 
     chatModel->setMentionResolver([this](const Discord::Message &msg, Snowflake guildId) {
         return currentInstance && currentInstance->chatHighlightsAsMention(msg, guildId);
@@ -630,6 +633,11 @@ void MainWindow::detachInstance(Core::Snowflake accountId)
     chatView->setFavoriteGifs(nullptr);
 
     currentInstance = nullptr;
+}
+
+QString MainWindow::renderMarkdown(const QString &text, const Core::Markdown::ParseState &surface, Core::Markdown::HtmlLayout layout) const
+{
+    return currentInstance ? currentInstance->messages()->markdownHtml(text, surface, layout) : text.toHtmlEscaped();
 }
 
 void MainWindow::applyMessageTimeFormat()
@@ -1027,6 +1035,8 @@ void MainWindow::openGuildSettings(Snowflake accountId, Snowflake guildId, Guild
     }
     window->openSection(section);
     window->setWindowState(window->windowState() & ~Qt::WindowMinimized);
+    if (!window->isVisible())
+        WindowPlacement::centerOver(window, this);
     window->show();
     window->raise();
     window->activateWindow();
@@ -1671,6 +1681,7 @@ void MainWindow::setupUi()
         return currentInstance->users()->getAuthorDisplayName(author, guildId);
     });
     forumModel->setRoleColorResolver([this](Snowflake userId, Snowflake guildId) { return resolveRoleColor(userId, guildId); });
+    forumModel->setMarkdownRenderer([this](const QString &text, const Core::Markdown::ParseState &surface, Core::Markdown::HtmlLayout layout) { return renderMarkdown(text, surface, layout); });
     forumBrowser = new ForumBrowser(rightSideWidget);
     forumBrowser->setModel(forumModel);
     forumBrowser->setVisible(false);
@@ -3353,6 +3364,8 @@ void MainWindow::openAccountsWindow()
         accountsWindow = new AccountsWindow(session, accountsModel, this);
     }
 
+    if (!accountsWindow->isVisible())
+        WindowPlacement::centerOver(accountsWindow, this);
     accountsWindow->show();
     accountsWindow->raise();
     accountsWindow->activateWindow();
@@ -3396,6 +3409,8 @@ void MainWindow::openSettingsWindow()
                 &Core::AnimatedImageCache::setAnimationLimitMiB);
     }
 
+    if (!settingsWindow->isVisible())
+        WindowPlacement::centerOver(settingsWindow, this);
     settingsWindow->show();
     settingsWindow->raise();
     settingsWindow->activateWindow();
@@ -3701,8 +3716,8 @@ void MainWindow::showChannelTopic(Core::ClientInstance *instance, Core::Snowflak
 {
     channelTopicChannelId = channelId;
     const auto channel = instance->getChannel(channelId);
-    const QString singleLineTopic = channel ? channel->topic.valueOr(QString()).simplified() : QString();
-    channelTopicLine->setTopicHtml(singleLineTopic.isEmpty() ? QString() : instance->messages()->channelTopicHtml(singleLineTopic, channelId), instance->accountId());
+    const QString topic = channel ? channel->topic.valueOr(QString()).trimmed() : QString();
+    channelTopicLine->setTopicHtml(instance->messages()->channelTopicHtml(topic, channelId, Core::Markdown::HtmlLayout::OneLine), instance->accountId());
 }
 
 void MainWindow::refreshChannelTopic()
