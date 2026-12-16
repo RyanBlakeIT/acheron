@@ -209,20 +209,6 @@ private slots:
         QCOMPARE(presences.last(), QByteArray(R"({"status":"dnd","since":1000,"activities":[],"afk":true})"));
     }
 
-    void anotherSessionInUseKeepsOnline()
-    {
-        OwnStatus own(outlet());
-        own.handleReady(withCustom(Proto::CustomStatus()));
-        own.setAway(1000);
-        QVERIFY(presences.last().startsWith(R"({"status":"idle")"));
-
-        own.setOtherSessionInUse(true);
-        QCOMPARE(presences.last(), QByteArray(R"({"status":"online","since":1000,"activities":[],"afk":true})"));
-
-        own.setOtherSessionInUse(false);
-        QVERIFY(presences.last().startsWith(R"({"status":"idle")"));
-    }
-
     void followsOtherDevicesAndSkipsRepeats()
     {
         OwnStatus own(outlet());

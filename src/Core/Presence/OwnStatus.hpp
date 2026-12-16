@@ -48,8 +48,6 @@ public:
     // no keyboard or mouse input since sinceMs (ms since the epoch), or 0 when there is. While away
     // and Online, the account shows Idle, unless another of the user's sessions is in use (#175)
     void setAway(qint64 sinceMs);
-    // another session (computer or phone) is active and not Idle: the device being used decides
-    void setOtherSessionInUse(bool inUse);
 
 signals:
     void changed();
@@ -77,7 +75,6 @@ private:
     Discord::PresenceLimiter presenceLimiter;
     QByteArray lastPresence;
     qint64 awaySinceMs = 0;
-    bool otherSessionInUse = false;
 };
 
 } // namespace Core

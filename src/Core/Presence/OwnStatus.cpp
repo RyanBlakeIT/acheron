@@ -213,20 +213,13 @@ void OwnStatus::setAway(qint64 sinceMs)
     updatePresence();
 }
 
-void OwnStatus::setOtherSessionInUse(bool inUse)
-{
-    if (inUse == otherSessionInUse)
-        return;
-    otherSessionInUse = inUse;
-    updatePresence();
-}
-
 Discord::UpdatePresence OwnStatus::presence() const
 {
     // away: always said (Discord sends pushes to the phone then), but shown as Idle only when the chosen
-    // status is Online and none of the user's other sessions is in use
+    // status is Online; Discord shows the user as their most present session, so another device in use
+    // still keeps them Online
     const bool away = awaySinceMs > 0;
-    const bool idle = away && !otherSessionInUse && status() == "online";
+    const bool idle = away && status() == "online";
 
     Discord::UpdatePresence presence;
     presence.status = idle ? QStringLiteral("idle") : status();
