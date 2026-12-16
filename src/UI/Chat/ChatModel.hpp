@@ -362,7 +362,6 @@ private:
     void refreshRowsShowingAttachment(const QUrl &proxyUrl);
     [[nodiscard]] QString embedTitleHtml(const Discord::Embed &embed, const QString &title) const;
     [[nodiscard]] QString embedTextHtml(const Discord::Embed &embed, const QString &text, const Core::Markdown::ParseState &surface) const;
-    void refreshRowsShowingAttachment(const QUrl &proxyUrl);
 
     Core::ImageManager *imageManager;
     QVector<Discord::Message> messages;
