@@ -77,8 +77,7 @@ public:
     explicit MainWindow(Core::Session *session, QWidget *parent = nullptr);
     ~MainWindow() override;
 
-    // also used when Acheron is opened again while already running (#187)
-    void showFromTray();
+    void bringToFront();
 
 protected:
     void closeEvent(QCloseEvent *event) override;

@@ -3481,7 +3481,7 @@ void MainWindow::applyCloseToTray()
 
     if (!wanted) {
         if (isHidden())
-            showFromTray();
+            bringToFront();
         delete trayIcon;
         trayIcon = nullptr;
         return;
@@ -3491,16 +3491,16 @@ void MainWindow::applyCloseToTray()
     trayIcon->setToolTip(windowTitle());
     trayIcon->addMenuAction(updateChecker->checkAction()); // fork
     connect(this, &QWidget::windowTitleChanged, trayIcon, &TrayIcon::setToolTip);
-    connect(trayIcon, &TrayIcon::showWindowRequested, this, &MainWindow::showFromTray);
+    connect(trayIcon, &TrayIcon::showWindowRequested, this, &MainWindow::bringToFront);
     connect(trayIcon, &TrayIcon::quitRequested, this, &MainWindow::quitFromTray);
     connect(trayIcon, &TrayIcon::messageClicked, this, [this] {
-        showFromTray();
+        bringToFront();
         if (notifiedChannelId.isValid())
             selectChannelInTree(notifiedAccountId, notifiedChannelId);
     });
 }
 
-void MainWindow::showFromTray()
+void MainWindow::bringToFront()
 {
     setWindowState(windowState() & ~Qt::WindowMinimized);
     show();
