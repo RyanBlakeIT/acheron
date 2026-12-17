@@ -53,6 +53,7 @@ public:
         IsConnectedVoiceChannelRole = Qt::UserRole + 20,
         AnimatedIconUrlRole = Qt::UserRole + 21, // moving server icon or DM avatar, empty if still (#119)
         IconAccountIdRole = Qt::UserRole + 22,
+        GuildVoiceActivityRole = Qt::UserRole + 23, // on a server: a VoiceActivity
     };
 
     QModelIndex index(int row, int column, const QModelIndex &parentIndex) const override;
@@ -95,6 +96,9 @@ public:
     void updateChannelLastMessageId(Snowflake channelId, Snowflake messageId, Snowflake accountId);
     void updateVoiceCount(Snowflake channelId, int count, Snowflake accountId);
     void setAccountVoiceChannel(Snowflake accountId, Snowflake channelId);
+    // what the server rail shows on a server's icon, as the official client does
+    enum class VoiceActivity { None, Voice, Live };
+
     void updateVoiceParticipant(Snowflake channelId, Snowflake userId, bool joined, Snowflake accountId);
     void updateVoiceParticipantState(Snowflake channelId, Snowflake userId, Snowflake accountId);
     void addKnownVoiceParticipants(Snowflake channelId, Snowflake accountId);
@@ -137,6 +141,8 @@ private:
     void insertChildAt(ChannelNode *parent, int row, std::unique_ptr<ChannelNode> node);
     void removeGuildsAndPrivateChannels(ChannelNode *accNode);
     void showKnownVoiceParticipants(ChannelNode *accNode);
+    [[nodiscard]] VoiceActivity guildVoiceActivity(ChannelNode *guildNode) const;
+    void guildVoiceActivityMayHaveChanged(ChannelNode *channelNode);
     void emitDataChangedRecursive(const QModelIndex &index);
 
 private:
