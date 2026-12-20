@@ -149,7 +149,7 @@ public:
     bool cancelMessageSend(const QString &nonce);
     void editMessage(Snowflake channelId, Snowflake messageId, const QString &content, bool keepReplyUnpinged = false);
     void deleteMessage(Snowflake channelId, Snowflake messageId);
-    void suppressEmbeds(Snowflake channelId, Snowflake messageId);
+    void suppressEmbeds(Snowflake channelId, Snowflake messageId, qint64 currentFlags);
     void forwardMessage(Snowflake toChannelId, Snowflake fromChannelId, Snowflake fromGuildId, Snowflake messageId);
     using PinCallback = std::function<void(const Core::Result<void> &)>;
     void pinMessage(Snowflake channelId, Snowflake messageId, PinCallback callback);

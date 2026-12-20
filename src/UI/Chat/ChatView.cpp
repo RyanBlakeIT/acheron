@@ -308,6 +308,7 @@ void ChatView::mousePressEvent(QMouseEvent *event)
 
         if (overEmbedRemoveButton(resolved, idx, pos)) {
             clearSelection();
+            pressedEmbedRemove = true;
             return;
         }
 
@@ -499,8 +500,8 @@ void ChatView::mouseReleaseEvent(QMouseEvent *event)
     auto region = ChatLayout::hitTest(resolved, pos);
 
     auto *chatModel = qobject_cast<ChatModel *>(model());
-    if (chatModel && !hasTextSelection() && overEmbedRemoveButton(resolved, idx, pos)) {
-        emit removeEmbedsRequested(chatModel->getActiveChannelId(), resolved.ctx.messageId);
+    if (std::exchange(pressedEmbedRemove, false) && chatModel && overEmbedRemoveButton(resolved, idx, pos)) {
+        emit removeEmbedsRequested(chatModel->getActiveChannelId(), resolved.ctx.messageId, idx.data(ChatModel::MessageFlagsRole).toLongLong());
         return;
     }
     if (!region || !chatModel) {
@@ -1096,19 +1097,16 @@ bool ChatView::canDeleteMessage(const QModelIndex &index) const
 
 bool ChatView::canRemoveEmbeds(const QModelIndex &index) const
 {
-    return canShowActionBar(index) && !index.data(ChatModel::IsSystemMessageRole).toBool() && canDeleteMessage(index);
+    const bool ephemeral = index.data(ChatModel::MessageFlagsRole).toLongLong() & static_cast<qint64>(Discord::MessageFlag::EPHEMERAL);
+    return canShowActionBar(index) && !index.data(ChatModel::IsSystemMessageRole).toBool() && !ephemeral && canDeleteMessage(index);
 }
 
 bool ChatView::overEmbedRemoveButton(const ChatLayout::ResolvedLayout &resolved, const QModelIndex &index, const QPoint &pos) const
 {
     if (resolved.layout.embedLayouts.isEmpty() || !canRemoveEmbeds(index))
         return false;
-    for (int i = 0; i < resolved.layout.embedLayouts.size() && i < resolved.ctx.embeds.size(); ++i) {
-        const QRect embedRect = ChatLayout::embedShownRect(resolved.ctx.embeds[i], resolved.layout.embedLayouts[i]);
-        if (!embedRect.isNull() && ChatLayout::embedRemoveRect(embedRect).contains(pos))
-            return true;
-    }
-    return false;
+    const QList<QRect> rects = ChatLayout::embedRemoveRects(resolved.ctx.embeds, resolved.layout.embedLayouts);
+    return std::any_of(rects.cbegin(), rects.cend(), [&pos](const QRect &rect) { return rect.contains(pos); });
 }
 
 // system messages (joins, pins, calls) can't be forwarded

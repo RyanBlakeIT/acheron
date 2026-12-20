@@ -339,7 +339,6 @@ void ChatDelegate::drawEmbedText(QPainter *painter, const ChatLayout::EmbedText 
     painter->restore();
 }
 
-// the x that removes a message's embeds, drawn on each embed while the message is hovered (#164)
 static void paintEmbedRemoveButton(QPainter *painter, const QStyleOptionViewItem &option, const QRect &rect)
 {
     painter->save();
@@ -997,11 +996,8 @@ void ChatDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
     }
 
     if (chatView && chatView->hoveredMessageRowAtPaint() == index.row() && chatView->canRemoveEmbeds(index)) {
-        for (int embedIdx = 0; embedIdx < layout.embedLayouts.size() && embedIdx < embeds.size(); ++embedIdx) {
-            const QRect embedRect = ChatLayout::embedShownRect(embeds[embedIdx], layout.embedLayouts[embedIdx]);
-            if (!embedRect.isNull())
-                paintEmbedRemoveButton(painter, option, ChatLayout::embedRemoveRect(embedRect));
-        }
+        for (const QRect &removeRect : ChatLayout::embedRemoveRects(embeds, layout.embedLayouts))
+            paintEmbedRemoveButton(painter, option, removeRect);
     }
 
     for (const auto &stickerLayout : layout.stickerLayouts) {

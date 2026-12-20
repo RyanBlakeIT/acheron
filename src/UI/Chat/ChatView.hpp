@@ -102,7 +102,6 @@ public:
     bool replyBarHoveredAtPaint() const { return hoveredReplyBar; }
     MarkdownDecorations::Hovered hoveredTextAtPaint(const DocCacheKey &document) const { return hoveredText && hoveredText->first == document ? hoveredText->second : MarkdownDecorations::Hovered(); }
     int hoveredMessageRowAtPaint() const { return hoveredMessage.isValid() ? hoveredMessage.row() : -1; }
-    // the author, or anyone who can manage messages, can remove a message's embeds (#164)
     bool canRemoveEmbeds(const QModelIndex &index) const;
     int editingRow() const { return currentEditingIndex.isValid() ? currentEditingIndex.row() : -1; }
 
@@ -174,7 +173,7 @@ signals:
     void markUnreadAsReadRequested();
     void editMessageRequested(Core::Snowflake channelId, Core::Snowflake messageId, const QString &currentContent);
     void deleteMessageRequested(Core::Snowflake channelId, Core::Snowflake messageId);
-    void removeEmbedsRequested(Core::Snowflake channelId, Core::Snowflake messageId);
+    void removeEmbedsRequested(Core::Snowflake channelId, Core::Snowflake messageId, qint64 currentFlags);
     void forwardMessageRequested(Core::Snowflake channelId, Core::Snowflake messageId);
     void pinMessageRequested(Core::Snowflake channelId, Core::Snowflake messageId);
     void unpinMessageRequested(Core::Snowflake channelId, Core::Snowflake messageId);
@@ -263,6 +262,7 @@ private:
     FrameAnimator *animator = nullptr;
     GifPlayback *gifs = nullptr;
     bool pressedGifStar = false;
+    bool pressedEmbedRemove = false;
     Core::ImageManager *imageManager = nullptr;
     QPointer<Core::EmojiManager> emojis;
 

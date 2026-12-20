@@ -266,6 +266,7 @@ public:
         IsMentionedRole,
         // the first message after the last one read when the channel was opened
         UnreadMarkerRole,
+        MessageFlagsRole,
     };
 
     void setAccount(Snowflake accountId);
