@@ -79,8 +79,10 @@ int main(int argc, char *argv[])
     App app(argc, argv);
     app.setDesktopFileName("io.github.ouwou.acheron");
 
+    // one Acheron at a time, unless more are allowed (#205): then each launch runs on its own, for
+    // example to keep accounts in separate windows
     Core::SingleInstance instance;
-    if (!instance.claimOrShowRunning())
+    if (!QSettings().value("general/allow_multiple_instances", false).toBool() && !instance.claimOrShowRunning())
         return 0;
     if (!Core::Theme::Manager::startsWithSystemStyle())
         app.setStyle("Fusion");
