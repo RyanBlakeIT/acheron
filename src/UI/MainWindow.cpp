@@ -3470,6 +3470,22 @@ void MainWindow::openSettingsWindow()
     settingsWindow->activateWindow();
 }
 
+// the window title and the accounts signed in here, to tell copies of Acheron apart (#205)
+void MainWindow::updateTrayToolTip()
+{
+    if (!trayIcon)
+        return;
+    QStringList names;
+    for (const Core::ClientInstance *client : session->getClients()) {
+        const QString name = client->accountInfo().username;
+        if (!name.isEmpty())
+            names.append(name);
+    }
+    names.sort(Qt::CaseInsensitive);
+    trayIcon->setToolTip(names.isEmpty() ? windowTitle()
+                                         : QStringLiteral("%1 (%2)").arg(windowTitle(), names.join(QStringLiteral(", "))));
+}
+
 void MainWindow::applyCloseToTray()
 {
     // DM notifications are shown through the tray icon, so it's there for either
@@ -3488,9 +3504,10 @@ void MainWindow::applyCloseToTray()
     }
 
     trayIcon = new TrayIcon(this);
-    trayIcon->setToolTip(windowTitle());
+    updateTrayToolTip();
     trayIcon->addMenuAction(updateChecker->checkAction()); // fork
-    connect(this, &QWidget::windowTitleChanged, trayIcon, &TrayIcon::setToolTip);
+    connect(this, &QWidget::windowTitleChanged, trayIcon, [this]() { updateTrayToolTip(); });
+    connect(session, &Session::connectionStateChanged, trayIcon, [this]() { updateTrayToolTip(); });
     connect(trayIcon, &TrayIcon::showWindowRequested, this, &MainWindow::bringToFront);
     connect(trayIcon, &TrayIcon::quitRequested, this, &MainWindow::quitFromTray);
     connect(trayIcon, &TrayIcon::messageClicked, this, [this] {
