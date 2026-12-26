@@ -4,6 +4,7 @@
 #include "Core/Audio/IAudioBackend.hpp"
 #include "Core/Audio/VolumeCurve.hpp"
 #include "UI/AdvancedToggle.hpp"
+#include "UI/GlobalHotkeys.hpp"
 #include "UI/VolumeMeter.hpp"
 
 #include <QCheckBox>
@@ -164,7 +165,18 @@ VoicePage::VoicePage(QWidget *parent)
         settings.outputVolume = VolumeCurve::gainAt(position);
         settings.saveAndApply();
     });
-    QSlider *sensitivity = addSlider(form, this, tr("Input sensitivity"), 0, VoiceSettings::MAX_VAD_THRESHOLD, settings.vadThreshold, plainNumber);
+    auto *inputMode = new QComboBox(this);
+    inputMode->addItem(tr("Voice activity"), false);
+    inputMode->addItem(tr("Push to talk"), true);
+    inputMode->setCurrentIndex(settings.pushToTalk ? 1 : 0);
+    form->addRow(tr("Input mode"), inputMode);
+    connect(inputMode, qOverload<int>(&QComboBox::activated), this, [this, inputMode](int index) {
+        settings.pushToTalk = inputMode->itemData(index).toBool();
+        updatePushToTalkRows();
+        settings.saveAndApply();
+    });
+
+    sensitivity = addSlider(form, this, tr("Input sensitivity"), 0, VoiceSettings::MAX_VAD_THRESHOLD, settings.vadThreshold, plainNumber);
     connect(sensitivity, &QSlider::valueChanged, this, [this](int threshold) {
         settings.vadThreshold = threshold;
         testMeter->setThreshold(static_cast<float>(threshold));
@@ -203,6 +215,8 @@ VoicePage::VoicePage(QWidget *parent)
     });
 #endif
 
+    addHotkeySettings(form);
+    updatePushToTalkRows();
     auto *joinLeaveSounds = new QCheckBox(tr("Play join and leave sounds"), this);
     joinLeaveSounds->setChecked(settings.joinLeaveSounds);
     form->addRow(joinLeaveSounds);
@@ -233,8 +247,6 @@ VoicePage::VoicePage(QWidget *parent)
         settings.saveAndApply();
     });
     addSoundRow(form, this, Sound::Message);
-
-    addHotkeySettings(form);
 
     auto *advanced = new QWidget(this);
     QFormLayout *advancedForm = newForm();
@@ -303,6 +315,85 @@ VoicePage::VoicePage(QWidget *parent)
 
 VoicePage::~VoicePage() = default;
 
+void VoicePage::addHotkeySettings(QFormLayout *form)
+{
+    auto *title = new QLabel(tr("Hotkeys"), this);
+    QFont titleFont = title->font();
+    titleFont.setBold(true);
+    title->setFont(titleFont);
+    title->setContentsMargins(0, 8, 0, 0);
+    form->addRow(title);
+
+    auto addHotkey = [this, form](const QString &label, QString VoiceSettings::*field) {
+        auto *row = new QWidget(this);
+        auto *rowLayout = new QHBoxLayout(row);
+        rowLayout->setContentsMargins(0, 0, 0, 0);
+        auto *edit = new QKeySequenceEdit(QKeySequence::fromString(settings.*field, QKeySequence::PortableText), row);
+        auto *clear = new QPushButton(tr("Clear"), row);
+        rowLayout->addWidget(edit, 1);
+        rowLayout->addWidget(clear);
+        form->addRow(label, row);
+        if (field == &VoiceSettings::pushToTalkHotkey)
+            pushToTalkRows.append(row);
+
+        connect(edit, &QKeySequenceEdit::editingFinished, this, [this, edit, field] {
+            QKeySequence chosen = edit->keySequence();
+            if (chosen.count() > 1) { // one key with its modifiers, not a chord
+                chosen = QKeySequence(chosen[0]);
+                edit->setKeySequence(chosen);
+            }
+            settings.*field = chosen.toString(QKeySequence::PortableText);
+            updatePushToTalkRows();
+            settings.saveAndApply();
+        });
+        connect(clear, &QPushButton::clicked, this, [this, edit, field] {
+            edit->clear();
+            (settings.*field).clear();
+            updatePushToTalkRows();
+            settings.saveAndApply();
+        });
+    };
+    addHotkey(tr("Toggle mute"), &VoiceSettings::muteHotkey);
+    addHotkey(tr("Toggle deafen"), &VoiceSettings::deafenHotkey);
+    addHotkey(tr("Push to talk"), &VoiceSettings::pushToTalkHotkey);
+    noTalkKeyNote = new QLabel(tr("Choose a push to talk key, or nobody will hear you."), this);
+    noTalkKeyNote->setWordWrap(true);
+    form->addRow(noTalkKeyNote);
+    QSlider *release = addSlider(form, this, tr("Release delay"), 0, VoiceSettings::MAX_PUSH_TO_TALK_RELEASE_MS, settings.pushToTalkReleaseMs,
+                                 [](int ms) { return tr("%1 ms").arg(ms); });
+    release->setToolTip(tr("How long to keep sending after the push to talk key is let go"));
+    pushToTalkRows.append(release->parentWidget());
+    connect(release, &QSlider::valueChanged, this, [this](int ms) {
+        settings.pushToTalkReleaseMs = ms;
+        settings.saveAndApply();
+    });
+
+    auto *global = new QCheckBox(tr("Work while Acheron isn't focused (during calls)"), this);
+    global->setChecked(settings.globalHotkeys);
+    QString keyRule = tr("Keys need Ctrl, Alt or the Windows/Command key unless they're F-keys, so typing elsewhere isn't affected.");
+    if (GlobalHotkeys::talkKeyCanBeAny())
+        keyRule += QLatin1Char(' ') + tr("Push to talk can be any key, other programs still get it.");
+    global->setToolTip(keyRule);
+    form->addRow(global);
+    connect(global, &QCheckBox::toggled, this, [this](bool enabled) {
+        settings.globalHotkeys = enabled;
+        settings.saveAndApply();
+    });
+    if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
+        auto *note = new QLabel(tr("On Wayland your desktop may ask you to confirm these keys, and has the final say on them."), this);
+        note->setWordWrap(true);
+        form->addRow(note);
+    }
+}
+
+void VoicePage::updatePushToTalkRows()
+{
+    sensitivity->setEnabled(!settings.pushToTalk);
+    for (QWidget *row : std::as_const(pushToTalkRows))
+        row->setEnabled(settings.pushToTalk);
+    noTalkKeyNote->setVisible(settings.pushToTalk && settings.pushToTalkHotkey.isEmpty());
+}
+
 void VoicePage::addSoundRow(QFormLayout *form, QWidget *parent, Sound sound)
 {
     auto *field = new QWidget(parent);
@@ -356,58 +447,6 @@ void VoicePage::showEvent(QShowEvent *event)
     for (const std::function<void()> &refresh : soundRowRefreshers)
         refresh();
     QWidget::showEvent(event);
-}
-
-void VoicePage::addHotkeySettings(QFormLayout *form)
-{
-    auto *title = new QLabel(tr("Hotkeys"), this);
-    QFont titleFont = title->font();
-    titleFont.setBold(true);
-    title->setFont(titleFont);
-    title->setContentsMargins(0, 8, 0, 0);
-    form->addRow(title);
-
-    auto addHotkey = [this, form](const QString &label, QString VoiceSettings::*field) {
-        auto *row = new QWidget(this);
-        auto *rowLayout = new QHBoxLayout(row);
-        rowLayout->setContentsMargins(0, 0, 0, 0);
-        auto *edit = new QKeySequenceEdit(QKeySequence::fromString(settings.*field, QKeySequence::PortableText), row);
-        auto *clear = new QPushButton(tr("Clear"), row);
-        rowLayout->addWidget(edit, 1);
-        rowLayout->addWidget(clear);
-        form->addRow(label, row);
-
-        connect(edit, &QKeySequenceEdit::editingFinished, this, [this, edit, field] {
-            QKeySequence chosen = edit->keySequence();
-            if (chosen.count() > 1) { // one key with its modifiers, not a chord
-                chosen = QKeySequence(chosen[0]);
-                edit->setKeySequence(chosen);
-            }
-            settings.*field = chosen.toString(QKeySequence::PortableText);
-            settings.saveAndApply();
-        });
-        connect(clear, &QPushButton::clicked, this, [this, edit, field] {
-            edit->clear();
-            (settings.*field).clear();
-            settings.saveAndApply();
-        });
-    };
-    addHotkey(tr("Toggle mute"), &VoiceSettings::muteHotkey);
-    addHotkey(tr("Toggle deafen"), &VoiceSettings::deafenHotkey);
-
-    auto *global = new QCheckBox(tr("Work while Acheron isn't focused (during calls)"), this);
-    global->setChecked(settings.globalHotkeys);
-    global->setToolTip(tr("Keys need Ctrl, Alt or the Windows/Command key unless they're F-keys, so typing elsewhere isn't affected."));
-    form->addRow(global);
-    connect(global, &QCheckBox::toggled, this, [this](bool enabled) {
-        settings.globalHotkeys = enabled;
-        settings.saveAndApply();
-    });
-    if (QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) {
-        auto *note = new QLabel(tr("On Wayland your desktop may ask you to confirm these keys, and has the final say on them."), this);
-        note->setWordWrap(true);
-        form->addRow(note);
-    }
 }
 
 void VoicePage::hideEvent(QHideEvent *event)
