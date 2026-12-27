@@ -69,7 +69,6 @@
 #include "Requests/RequestsPage.hpp"
 #include "Dialogs/CustomStatusPopup.hpp"
 #include "Dialogs/UserProfilePopup.hpp"
-#include "Core/Audio/VoiceSettings.hpp"
 #include "StreamPreviewPopup.hpp"
 #ifdef ACHERON_HAVE_VIDEO
 #include "Call/CallVideoMenu.hpp"
