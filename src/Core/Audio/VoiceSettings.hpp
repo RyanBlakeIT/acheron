@@ -38,6 +38,7 @@ struct VoiceSettings
     QString pushToTalkHotkey;
     int pushToTalkReleaseMs = 20;
     bool joinLeaveSounds = true;
+    int recentVoiceSeconds = 30; // how long the channel list marks who joined and keeps who left
 
     [[nodiscard]] static VoiceSettings load();
     void saveAndApply() const;

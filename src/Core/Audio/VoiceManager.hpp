@@ -67,7 +67,9 @@ public:
     ~VoiceManager() override;
 
     void handleVoiceStateUpdate(const Discord::VoiceState &state);
+    // who was in voice already, as opposed to someone joining or leaving now
     void handleVoiceStates(const QList<Discord::VoiceState> &states);
+    [[nodiscard]] bool isLoadingVoiceStates() const { return loadingVoiceStates; }
     void handleVoiceServerUpdate(const Discord::VoiceServerUpdate &event);
 
     void setGatewaySessionId(const QString &sessionId);
@@ -165,6 +167,7 @@ private slots:
     void onDevicesChanged(const QList<AudioDeviceInfo> &inputs, const QList<AudioDeviceInfo> &outputs);
 
 private:
+    void applyVoiceStates(const QList<Discord::VoiceState> &states);
     void applyVoiceState(const Discord::VoiceState &state);
     void forgetOwnVoiceState();
     void adopt(const VoiceSettings &chosen);
@@ -218,6 +221,7 @@ private:
     QHash<Snowflake, float> userVolumes;
     QSet<Snowflake> mutedUsers;
     QHash<Snowflake, Discord::VoiceState> knownVoiceStates;
+    bool loadingVoiceStates = false;
     QString cachedPrivacyCode;
 
     VoiceConnection *voiceConnection = nullptr;
