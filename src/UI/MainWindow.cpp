@@ -87,7 +87,9 @@
 #ifndef ACHERON_NO_VOICE
 #include "Core/Audio/VoiceManager.hpp"
 #include "Core/Audio/VoiceSettings.hpp"
+#include "Dialogs/VoiceHistoryPopup.hpp"
 #include "GlobalHotkeys.hpp"
+#include "Storage/VoiceHistory.hpp"
 #include "VoiceActions.hpp"
 #include "VoiceStatusBar.hpp"
 #endif
@@ -298,6 +300,9 @@ MainWindow::MainWindow(Session *session, QWidget *parent) : QMainWindow(parent),
     const auto applyRecentVoice = [this]() { channelTreeModel->setRecentVoiceSeconds(Core::Audio::VoiceSettings::load().recentVoiceSeconds); };
     connect(Core::Audio::VoiceSettingsNotifier::instance(), &Core::Audio::VoiceSettingsNotifier::changed, channelTreeModel, applyRecentVoice);
     applyRecentVoice();
+    const auto applyVoiceHistory = [this]() { keepsVoiceHistory = Core::Audio::VoiceSettings::load().keepVoiceHistory; };
+    connect(Core::Audio::VoiceSettingsNotifier::instance(), &Core::Audio::VoiceSettingsNotifier::changed, this, applyVoiceHistory);
+    applyVoiceHistory();
 #endif
     channelFilterProxy = new ChannelFilterProxyModel(session, this);
     channelFilterProxy->setSourceModel(channelTreeModel);
@@ -1342,6 +1347,8 @@ void MainWindow::setupPermanentConnections(Core::ClientInstance *instance)
                     channelTreeModel->updateVoiceParticipant(channelId, userId, joined, instance->accountId());
                 else
                     channelTreeModel->voiceParticipantChanged(channelId, userId, joined, instance->accountId());
+                if (keepsVoiceHistory && !instance->voice()->isLoadingVoiceStates())
+                    recordVoiceHistory(instance, channelId, userId, joined);
             });
 
     connect(instance, &Core::ClientInstance::membersUpdated, this, [this, accountId = instance->accountId()](Snowflake guildId, const QList<Snowflake> &userIds) {
@@ -2229,6 +2236,9 @@ void MainWindow::setupUi()
     connect(channelTree, &ChannelTreeView::leaveThreadRequested, this, [threadMembership](const QModelIndex &proxyIndex) { threadMembership(proxyIndex, false); });
 
     connect(channelTree, &ChannelTreeView::leaveGuildRequested, this, &MainWindow::confirmAndLeaveGuild);
+#ifndef ACHERON_NO_VOICE
+    connect(channelTree, &ChannelTreeView::voiceHistoryRequested, this, &MainWindow::showVoiceHistory);
+#endif
     channelTree->setGuildSettingsProvider(std::bind_front(&MainWindow::guildSettingsSections, this));
     connect(channelTree, &ChannelTreeView::guildSettingsRequested, this, &MainWindow::openGuildSettings);
 
@@ -2783,6 +2793,51 @@ void MainWindow::runVoiceHotkey(GlobalHotkeys::Action action)
         instance->voice()->toggleSelfMute();
     else
         instance->voice()->toggleSelfDeafen();
+}
+
+void MainWindow::recordVoiceHistory(ClientInstance *instance, Snowflake channelId, Snowflake userId, bool joined)
+{
+    const Snowflake guildId = instance->discord()->getGuildIdForChannel(channelId);
+    if (!guildId.isValid())
+        return; // a call
+
+    Storage::VoiceHistory::Entry entry;
+    entry.at = QDateTime::currentDateTimeUtc();
+    entry.accountId = instance->accountId();
+    entry.guildId = guildId;
+    entry.channelId = channelId;
+    entry.userId = userId;
+    if (instance->users()->getUser(userId))
+        entry.userName = instance->users()->getDisplayName(userId, guildId);
+    entry.joined = joined;
+    Storage::VoiceHistory::record(entry);
+}
+
+void MainWindow::showVoiceHistory(const QModelIndex &proxyIndex)
+{
+    ChannelNode *node = channelTreeModel->nodeFromIndex(channelFilterProxy->mapToSource(proxyIndex));
+    ChannelNode *guildNode = node ? ChannelTreeModel::findGuildNode(node) : nullptr;
+    ChannelNode *accountNode = node ? channelTreeModel->getAccountNodeFor(node) : nullptr;
+    const QPointer<ClientInstance> instance = accountNode ? session->client(accountNode->id) : nullptr;
+    if (!guildNode || !instance)
+        return;
+
+    Storage::VoiceHistory::Filter filter;
+    filter.accountId = accountNode->id;
+    filter.guildId = guildNode->id;
+    filter.channelId = node->id;
+    const auto userName = [instance, guildId = guildNode->id](Snowflake userId) {
+        return instance && instance->users()->getUser(userId) ? instance->users()->getDisplayName(userId, guildId) : userId.toString();
+    };
+    const auto channelName = [this, accountId = accountNode->id](Snowflake channelId) {
+        const ChannelNode *channel = channelTreeModel->findChannelTreeNode(channelId, accountId);
+        return channel ? channel->name : tr("Unknown channel");
+    };
+
+    auto *popup = new VoiceHistoryPopup(node->name, filter, keepsVoiceHistory, Core::MessageTimeFormat::forAccount(instance->discord()->getSettings()), userName, channelName, this);
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    connect(popup, &VoiceHistoryPopup::settingsRequested, this, &MainWindow::openVoiceSettings);
+    popup->show();
 }
 
 void MainWindow::openVoiceSettings()
