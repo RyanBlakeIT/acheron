@@ -1343,6 +1343,9 @@ struct Message : Core::JsonUtils::JsonObject
     // sent
     bool isPendingOutbound = false;
 
+    // still shown, as chosen in the settings
+    bool isDeleted = false;
+
     // track for MESSAGE_UPDATE
     QSet<QString> presentKeys;
 

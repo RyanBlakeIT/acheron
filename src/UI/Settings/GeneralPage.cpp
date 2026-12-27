@@ -85,6 +85,12 @@ GeneralPage::GeneralPage(QWidget *parent)
     connect(multipleInstancesCheckbox, &QCheckBox::toggled, this,
             [](bool checked) { QSettings().setValue("general/allow_multiple_instances", checked); });
 
+    auto *keepDeletedCheckbox = new QCheckBox(tr("Keep showing messages after they're deleted"), this);
+    keepDeletedCheckbox->setToolTip(tr("Marked as deleted, until Acheron is restarted. Your own deleted messages still go away."));
+    keepDeletedCheckbox->setChecked(QSettings().value("chat/keep_deleted_messages", false).toBool());
+    layout->addWidget(keepDeletedCheckbox);
+    connect(keepDeletedCheckbox, &QCheckBox::toggled, this, [](bool checked) { QSettings().setValue("chat/keep_deleted_messages", checked); });
+
     animateEmojiCheckbox = new QCheckBox(tr("Animate emoji"), this);
     animateEmojiCheckbox->setChecked(QSettings().value("chat/animate_emoji", true).toBool());
     layout->addWidget(animateEmojiCheckbox);

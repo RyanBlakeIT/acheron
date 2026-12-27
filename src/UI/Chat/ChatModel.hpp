@@ -253,6 +253,7 @@ public:
         EmbedsRole,
         IsPendingRole,
         IsErroredRole,
+        IsDeletedRole,
         UsernameColorRole,
         MessageIdRole,
         ReplyDataRole,
@@ -333,6 +334,7 @@ public slots:
     void setActiveChannel(Snowflake channelId, Snowflake guildId = Snowflake::Invalid);
     void handleIncomingMessages(const Core::MessageRequestResult &result);
     void handleMessageDeleted(Snowflake channelId, Snowflake messageId);
+    void handleMessageKeptAsDeleted(Snowflake channelId, Snowflake messageId);
     void handleMessageErrored(const QString &nonce);
     void handleUploadProgress(const QString &nonce, int fileIndex, qint64 sent, qint64 total);
     void refreshUsersInView(const QList<Snowflake> &userIds);
