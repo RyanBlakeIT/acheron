@@ -103,6 +103,8 @@ public:
     enum class VoiceActivity { None, Voice, Live };
 
     void updateVoiceParticipant(Snowflake channelId, Snowflake userId, bool joined, Snowflake accountId);
+    // for names and avatars that weren't known when they joined
+    void refreshVoiceParticipants(Snowflake accountId, Snowflake guildId, const QList<Snowflake> &userIds);
     void updateVoiceParticipantState(Snowflake channelId, Snowflake userId, Snowflake accountId);
     void addKnownVoiceParticipants(Snowflake channelId, Snowflake accountId);
     void toggleCollapsed(const QModelIndex &index);
