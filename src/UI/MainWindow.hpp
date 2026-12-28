@@ -28,6 +28,7 @@ namespace Acheron {
 namespace Core {
 class Session;
 class ClientInstance;
+class GamingMode;
 class TypingTracker;
 struct PickerEmoji;
 } // namespace Core
@@ -166,6 +167,12 @@ private:
     void updateTalkKeyHeld();
     void recordVoiceHistory(Core::ClientInstance *instance, Core::Snowflake channelId, Core::Snowflake userId, bool joined);
     void showVoiceHistory(const QModelIndex &proxyIndex);
+    void setupGamingMode(QMenu *viewMenu);
+    void applyGamingModeSettings();
+    void enterGamingMode();
+    void leaveGamingMode();
+    void showOnlyVoice(bool only);
+    void freeForGaming();
 #endif
     void onLiveParticipantHoverChanged(const QModelIndex &proxyIndex);
     void onWatchStreamRequested(const QModelIndex &proxyIndex);
@@ -239,6 +246,8 @@ private:
     ExpressionPicker *expressionPicker = nullptr;
     std::optional<ReactionPickerTarget> reactionPickerTarget;
 
+    bool gaming = false; // only voice is shown
+
     ChatView *chatView;
     ChatModel *chatModel;
 
@@ -302,6 +311,10 @@ private:
 #ifndef ACHERON_NO_VOICE
     VoiceStatusBar *voiceStatusBar;
     bool keepsVoiceHistory = false;
+    Core::GamingMode *gamingMode = nullptr;
+    QAction *gamingModeToggle = nullptr;
+    QByteArray geometryBeforeGaming;
+    QByteArray splitterBeforeGaming;
     StreamPreviewPopup *streamPreviewPopup = nullptr;
     QHash<Core::Snowflake, QPointer<CallView>> callViews;
     QAction *muteShortcut = nullptr;

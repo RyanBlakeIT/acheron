@@ -203,7 +203,11 @@ if(ENABLE_VOICE)
         src/UI/VoiceActions.cpp
         src/UI/VolumeMeter.cpp
         src/UI/Dialogs/VoiceHistoryPopup.cpp
+        src/UI/Settings/GamingPage.cpp
         src/UI/Settings/VoicePage.cpp
+        src/Core/Gaming/GamingMode.cpp
+        src/Core/Gaming/ProcessMemory.cpp
+        src/Core/Gaming/RunningPrograms.cpp
         src/Core/Audio/VoiceSettings.cpp
         src/UI/GlobalHotkeys.cpp
         src/UI/TalkKey.cpp
