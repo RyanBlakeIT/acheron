@@ -83,6 +83,7 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  Q_UNUSED(state); Q_UNUSED(message); Q_UNUSED(splitter); Q_UNUSED(members); Q_UNUSED(vbar); Q_UNUSED(chat); Q_UNUSED(mode);
  w.resize(1000, 640); w.move(40, 40); wait(500);
  auto db = [&](const QString &n) { for (const QString &c : QSqlDatabase::connectionNames()) { if (c == "Acheron_VoiceHistory") continue; QSqlDatabase d = QSqlDatabase::database(c, false); QSqlQuery q(d); QString rows = "-", ok; if (q.exec("SELECT COUNT(*) FROM messages") && q.next()) rows = q.value(0).toString(); if (q.exec("PRAGMA integrity_check") && q.next()) ok = q.value(0).toString(); say(n + ": " + QFileInfo(d.databaseName()).fileName() + " messages=" + rows + " " + ok); } };
+ if (true) {
  Q_UNUSED(db);
  auto shoot = [&](const QString &n) { wait(300); QPixmap all = w.grab(); if (auto *d = QApplication::activeModalWidget()) { all = d->grab(); } all.save("shot_" + n + ".png"); };
  auto pick = [&](QWidget *view, const QPoint &pos, const QString &n, const QString &wanted) { QTimer::singleShot(300, [&, n, wanted] { auto *m = qobject_cast<QMenu *>(QApplication::activePopupWidget()); if (!m) { say("[" + n + "] no menu"); return; } QStringList t; for (QAction *a : m->actions()) t << (a->isSeparator() ? "--" : a->text()); say("[" + n + "] menu: " + t.join(" | ")); m->grab().save("shot_menu-" + n + ".png"); for (QAction *a : m->actions()) if (a->text() == wanted) { m->close(); a->trigger(); return; } m->close(); }); QContextMenuEvent e(QContextMenuEvent::Mouse, pos, view->mapToGlobal(pos)); QApplication::sendEvent(view, &e); wait(400); };
@@ -95,14 +96,15 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  emit rail->accountHomeClicked(1000); wait(500); say("   tree: " + tree(tree1, tree1->rootIndex()));
  auto *lounge = w.findChild<UI::RequestsPage *>(); tree1->setCurrentIndex(find(tree1->rootIndex(), "Requests")); wait(400); say(QString("page visible=%1").arg(lounge->isVisible()));
  auto page = [&](const QString &n) { QStringList t; for (auto *l : lounge->findChildren<QLabel *>()) if (l->isVisible()) t << l->text(); QStringList b; for (auto *x : lounge->findChildren<QPushButton *>()) if (x->isVisible()) b << x->text() + (x->isEnabled() ? "" : " (off)"); say("[" + n + "] " + t.join(" / ") + "  buttons: " + b.join(", ")); w.grab().save("shot_" + n + ".png"); };
- auto *edit = lounge->findChild<QLineEdit *>(); auto send = [&](const QString &t) { edit->setText(t); for (auto *x : lounge->findChildren<QPushButton *>()) if (x->text() == "Send Friend Request") x->click(); wait(700); };
- page("1-empty"); send("@newfriend"); page("2-sent"); send("old.name#0042"); send("failperson"); page("3-failed");
+ auto *edit = lounge->findChild<QLineEdit *>(); auto sendTo = [&](const QString &t) { edit->setText(t); for (auto *x : lounge->findChildren<QPushButton *>()) if (x->text() == "Send Friend Request") x->click(); wait(700); };
+ page("1-empty"); sendTo("@newfriend"); page("2-sent"); sendTo("old.name#0042"); sendTo("failperson"); page("3-failed");
  rel(60, "Pending", 4); rel(61, "Asker", 3); page("4-requests"); emit rail->guildClicked(1000, 100); wait(400);
  onTree("Ann", "Add Friend"); wait(500); if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) { say("   box: " + box->text()); box->accept(); }
  rel(2, "Ann", 4); onTree("Ann", "Cancel Friend Request"); wait(400); rel(2, "Ann", 1); onTree("Ann", "Remove Friend"); wait(300); shoot("remove"); press("Remove Friend"); rel(2, "Ann", 3); onTree("Ann", "");
  rel(2, "Ann", 2); onTree("Ann", "Profile"); wait(700); auto profile = [&](const QString &n) { auto *p = w.findChild<UI::UserProfilePopup *>(); if (!p) { say("no profile"); return; } QStringList b; for (auto *x : p->findChildren<QPushButton *>()) if (x->isVisible()) b << x->text(); say("[" + n + "] profile buttons: " + b.join(", ")); p->grab().save("shot_profile-" + n + ".png"); };
  profile("blocked"); rel(2, "Ann", 0); profile("none"); if (auto *p = w.findChild<UI::UserProfilePopup *>()) for (auto *x : p->findChildren<QPushButton *>()) if (x->text() == "Add Friend") x->click(); wait(500); rel(2, "Ann", 4); profile("sent"); rel(2, "Ann", 1); profile("friend");
  say("done"); return;
+ }
  Q_UNUSED(db);
  static int toasts = 0; QLoggingCategory::setFilterRules("qt.qpa.tray*=true"); static QtMessageHandler before = nullptr; before = qInstallMessageHandler([](QtMsgType t, const QMessageLogContext &c, const QString &m) { if (m.contains("showMessage")) { toasts++; say("   qt: " + m.left(160)); } if (before) before(t, c, m); });
  auto dm = [&](qint64 id, const QString &text, const QString &what) { toasts = 0; emit gw->gatewayMessageCreate(Discord::Message::fromJson({{"id",QString::number(id)},{"channel_id","900"},{"author",user(2,"Ann")},{"content",text},{"timestamp","2026-12-29T01:00:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"tts",false},{"pinned",false}})); wait(1500); say(QString("%1: %2 toast(s), title '%3'").arg(what).arg(toasts).arg(w.windowTitle())); };
