@@ -849,7 +849,7 @@ ClientInstance::RequestCounts ClientInstance::requestCounts() const
     RequestCounts counts;
     counts.messages = int(messageRequests.size());
     for (const auto &rel : relationshipManager->pendingRequests())
-        (rel.type.get() == Discord::RelationshipType::INCOMING_REQUEST ? counts.incoming : counts.outgoing)++;
+        counts.incoming += rel.type.get() == Discord::RelationshipType::INCOMING_REQUEST ? 1 : 0;
     return counts;
 }
 

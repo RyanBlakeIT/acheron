@@ -72,6 +72,7 @@ set(PROJECT_SOURCES
     src/UI/StatusIndicator.cpp
     src/UI/TrayIcon.cpp
     src/UI/ProxyLineEdit.cpp
+    src/UI/FriendActions.cpp
     src/UI/ImageViewer.cpp
     src/UI/WindowPlacement.cpp
     src/UI/StreamPreviewPopup.cpp

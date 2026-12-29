@@ -68,6 +68,7 @@
 #include "Dialogs/ReactionsPopup.hpp"
 #include "Dialogs/ForwardPopup.hpp"
 #include "Dialogs/ConfirmPopup.hpp"
+#include "FriendActions.hpp"
 #include "Requests/RequestsPage.hpp"
 #include "Dialogs/CustomStatusPopup.hpp"
 #include "Dialogs/UserProfilePopup.hpp"
@@ -4111,6 +4112,7 @@ void MainWindow::showUserContextMenu(ClientInstance *instance, Snowflake userId,
         });
     });
 
+    FriendActions::addUserActions(&menu, this, instance, userId);
 #ifndef ACHERON_NO_VOICE
     MemberModeration::addVoiceActions(&menu, this, instance, guildId, userId);
     menu.addSeparator();

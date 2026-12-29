@@ -1328,10 +1328,28 @@ void Client::reopenThread(Snowflake threadId, ThreadReopenCallback callback)
     });
 }
 
-void Client::acceptFriendRequest(Snowflake userId, ActionCallback callback)
+void Client::addFriend(Snowflake userId, const QString &location, ActionCallback callback)
 {
-    httpClient->send(HttpClient::Method::PUT, "/users/@me/relationships/" + QString::number(userId), "{}", {},
-                     actionHandler("Accepting friend request", std::move(callback)));
+    RequestOptions options;
+    options.context = ContextProperties::location(location);
+    httpClient->send(HttpClient::Method::PUT, "/users/@me/relationships/" + QString::number(userId), "{}", options,
+                     actionHandler("Adding a friend", std::move(callback)));
+}
+
+void Client::sendFriendRequest(const QString &username, ActionCallback callback)
+{
+    // older ones can still have a tag, name#1234
+    static const QRegularExpression legacyTag(QStringLiteral("^(.+)#(\\d{4})$"));
+    const auto legacy = legacyTag.match(username);
+
+    Core::OrderedJson body;
+    body.insert("username", legacy.hasMatch() ? legacy.captured(1) : username);
+    body.insert("discriminator", legacy.hasMatch() ? QJsonValue(legacy.captured(2).toInt()) : QJsonValue());
+
+    RequestOptions options;
+    options.context = ContextProperties::location("Add Friend");
+    httpClient->send(HttpClient::Method::POST, "/users/@me/relationships", body.toBytes(), options,
+                     actionHandler("Sending a friend request", std::move(callback)));
 }
 
 void Client::removeRelationship(Snowflake userId, ActionCallback callback)
