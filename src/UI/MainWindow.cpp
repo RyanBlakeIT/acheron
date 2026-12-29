@@ -60,6 +60,7 @@
 #include "Dialogs/ChannelTopicPopup.hpp"
 #include "Dialogs/ReactionsPopup.hpp"
 #include "Dialogs/ConfirmPopup.hpp"
+#include "FriendActions.hpp"
 #include "Requests/RequestsPage.hpp"
 #include "Dialogs/CustomStatusPopup.hpp"
 #include "Dialogs/UserProfilePopup.hpp"
@@ -3394,6 +3395,8 @@ void MainWindow::showUserContextMenu(ClientInstance *instance, Snowflake userId,
                 selectChannelInTree(accountId, *res.value);
         });
     });
+
+    FriendActions::addUserActions(&menu, this, instance, userId);
 
     if (guildId.isValid() && instance) {
         const auto target = MemberModeration::targetFor(instance, guildId, userId);
