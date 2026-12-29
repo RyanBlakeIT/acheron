@@ -169,10 +169,11 @@ struct ChannelEdit : Core::JsonUtils::JsonObject
     Field<int, true> rateLimitPerUser;
     Field<int, true> userLimit;
     Field<Core::Snowflake, true> parentId;
+    Field<QList<PermissionOverwrite>, true> permissionOverwrites;
 
     [[nodiscard]] bool isEmpty() const
     {
-        return !type.hasValue() && !name.hasValue() && !topic.hasValue() && !rateLimitPerUser.hasValue() && !userLimit.hasValue() && !parentId.hasValue();
+        return !type.hasValue() && !name.hasValue() && !topic.hasValue() && !rateLimitPerUser.hasValue() && !userLimit.hasValue() && !parentId.hasValue() && !permissionOverwrites.hasValue();
     }
 
     Core::OrderedJson toJson() const
@@ -184,6 +185,7 @@ struct ChannelEdit : Core::JsonUtils::JsonObject
         insert(obj, "rate_limit_per_user", rateLimitPerUser);
         insert(obj, "user_limit", userLimit);
         insert(obj, "parent_id", parentId);
+        insert(obj, "permission_overwrites", permissionOverwrites);
         return obj;
     }
 };
