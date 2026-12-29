@@ -1959,6 +1959,21 @@ void Client::deleteRole(Snowflake guildId, Snowflake roleId, ActionCallback call
                                                                actionHandler("Deleting a role", std::move(callback))));
 }
 
+void Client::createGuildChannel(Snowflake guildId, const ChannelEdit &edit, ActionCallback callback)
+{
+    httpClient->post(guildEndpoint(guildId, "/channels"), edit.toJson(), actionHandler("Creating a channel", std::move(callback)));
+}
+
+void Client::modifyChannel(Snowflake channelId, const ChannelEdit &edit, ActionCallback callback)
+{
+    httpClient->patch("/channels/" + QString::number(channelId), edit.toJson(), actionHandler("Saving a channel", std::move(callback)));
+}
+
+void Client::deleteChannel(Snowflake channelId, ActionCallback callback)
+{
+    httpClient->delete_("/channels/" + QString::number(channelId), actionHandler("Deleting a channel", std::move(callback)));
+}
+
 void Client::fetchRoleMemberCounts(Snowflake guildId, ResultCallback<QHash<Snowflake, int>> callback)
 {
     httpClient->get(guildEndpoint(guildId, "/roles/member-counts"), {},

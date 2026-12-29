@@ -313,6 +313,8 @@ void ChannelTreeView::contextMenuEvent(QContextMenuEvent *event)
         GuildSettingsAccess::addMenu(&menu, guildSettingsProvider, accountId, guildId, [this, accountId, guildId](GuildSettingsSection section) {
             emit guildSettingsRequested(accountId, guildId, section);
         });
+        if (addServerActions)
+            addServerActions(&menu, accountId, guildId);
 
         menu.addSeparator();
         QAction *leaveAction = menu.addAction(tr("Leave"));
@@ -326,6 +328,9 @@ void ChannelTreeView::contextMenuEvent(QContextMenuEvent *event)
     connect(markReadAction, &QAction::triggered, this, [this, proxyIndex]() {
         emit markAsReadRequested(proxyIndex);
     });
+
+    if (addChannelActions && (nodeType == ChannelNode::Type::Category || nodeType == ChannelNode::Type::Channel || nodeType == ChannelNode::Type::Forum || isVoiceChannel))
+        addChannelActions(&menu, findAccountIdForIndex(sourceIndex), Core::Snowflake(sourceIndex.data(ChannelTreeModel::IdRole).toULongLong()));
 
     if (nodeType != ChannelNode::Type::Folder) {
         Core::Snowflake nodeId(sourceIndex.data(ChannelTreeModel::IdRole).toULongLong());
@@ -356,6 +361,12 @@ bool ChannelTreeView::isAccountInVoice(Core::Snowflake accountId) const
 void ChannelTreeView::setGuildSettingsProvider(GuildSettingsAccess::SectionsProvider provider)
 {
     guildSettingsProvider = std::move(provider);
+}
+
+void ChannelTreeView::setManagementActions(ChannelManagement::ServerActions ofServer, ChannelManagement::ChannelActions ofChannel)
+{
+    addServerActions = std::move(ofServer);
+    addChannelActions = std::move(ofChannel);
 }
 
 Core::Snowflake ChannelTreeView::findAccountIdForIndex(const QModelIndex &sourceIndex) const
