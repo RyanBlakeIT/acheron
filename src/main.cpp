@@ -87,10 +87,11 @@ int main(int argc, char *argv[])
     UI::WindowFrameCorrector windowFrameCorrector;
 #endif
 
-    // one Acheron at a time, unless more are allowed (#205): then each launch runs on its own, for
-    // example to keep accounts in separate windows
+    // unless more are allowed, opening it again shows the one that's running
     Core::SingleInstance instance;
-    if (!QSettings().value("general/allow_multiple_instances", false).toBool() && !instance.claimOrShowRunning())
+    if (QSettings().value("general/allow_multiple_instances", false).toBool())
+        Storage::DatabaseManager::instance().setCacheShared(!instance.claim());
+    else if (!instance.claimOrShowRunning())
         return 0;
     if (!Core::Theme::Manager::startsWithSystemStyle())
         app.setStyle("Fusion");
