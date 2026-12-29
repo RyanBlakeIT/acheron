@@ -29,6 +29,7 @@ public:
 signals:
     void postActivated(Snowflake threadId, Snowflake guildId);
     void newPostRequested();
+    void postMenuRequested(Snowflake threadId, const QPoint &globalPos);
     void sortModeChanged(int mode);
 
 private:

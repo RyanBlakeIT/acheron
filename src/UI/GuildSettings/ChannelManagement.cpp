@@ -16,6 +16,7 @@
 #include "Core/ClientInstance.hpp"
 #include "UI/Dialogs/BasePopup.hpp"
 #include "UI/Dialogs/ConfirmPopup.hpp"
+#include "UI/Forum/ForumTagsPopup.hpp"
 
 #include "ChannelPermissionsPopup.hpp"
 #include "GuildSettingsPage.hpp"
@@ -189,6 +190,12 @@ void editPermissions(QWidget *parent, Core::ClientInstance *instance, Core::Snow
         (new ChannelPermissionsPopup(instance, *channel, parent))->open();
 }
 
+void editTags(QWidget *parent, Core::ClientInstance *instance, Core::Snowflake forumId)
+{
+    if (const auto forum = instance->getChannel(forumId))
+        (new ForumTagsPopup(instance, *forum, parent))->open();
+}
+
 void editChannel(QWidget *parent, Core::ClientInstance *instance, const Discord::Channel &channel, int userLimit)
 {
     const ChannelType type = channel.type.get();
@@ -234,6 +241,8 @@ void editChannel(QWidget *parent, Core::ClientInstance *instance, const Discord:
         userLimitSpin->setValue(userLimit);
     }
 
+    if (type == ChannelType::GUILD_FORUM)
+        QObject::connect(popup->addButton(tr("Tags...")), &QPushButton::clicked, instance, [=] { editTags(popup, instance, channelId); });
     if (ChannelPermissionsPopup::canOpen(instance, channelId))
         QObject::connect(popup->addButton(tr("Permissions...")), &QPushButton::clicked, instance, [=] { editPermissions(popup, instance, channelId); });
 
@@ -296,6 +305,8 @@ void addChannelActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance 
     if (category)
         QObject::connect(menu->addAction(tr("Create Channel")), &QAction::triggered, instance, [=] { createChannel(dialogParent, instance, guildId, channelId); });
     QObject::connect(menu->addAction(category ? tr("Edit Category") : tr("Edit Channel")), &QAction::triggered, instance, [=] { editChannel(dialogParent, instance, *channel, userLimit); });
+    if (channel->type.get() == ChannelType::GUILD_FORUM)
+        QObject::connect(menu->addAction(tr("Edit Tags")), &QAction::triggered, instance, [=] { editTags(dialogParent, instance, channelId); });
     if (ChannelPermissionsPopup::canOpen(instance, channelId))
         QObject::connect(menu->addAction(tr("Edit Permissions")), &QAction::triggered, instance, [=] { editPermissions(dialogParent, instance, channelId); });
     QObject::connect(menu->addAction(category ? tr("Delete Category") : tr("Delete Channel")), &QAction::triggered, instance, [=] { deleteChannel(dialogParent, instance, *channel); });

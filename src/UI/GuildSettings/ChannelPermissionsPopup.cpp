@@ -362,18 +362,22 @@ void ChannelPermissionsPopup::addPermissionRows(QVBoxLayout *layout)
     const auto guild = instance->getGuild(guildId);
     const bool community = guild && guild->hasFeature(QStringLiteral("COMMUNITY"));
 
-    QString section;
+    QString section, firstSection;
     for (const ChannelPermission &entry : ChannelPermissions) {
         if (!(entry.kinds & kind) || (entry.permission == Permission::REQUEST_TO_SPEAK && kind == Category && !community))
             continue;
-        const QString itsSection = GuildRolesPage::permissionSection(entry.permission);
+        QString itsSection = GuildRolesPage::permissionSection(entry.permission);
+        if (layout->count() == 0 || (section == tr("General") && itsSection == firstSection)) {
+            firstSection = itsSection;
+            itsSection = tr("General"); // not of the server here
+        }
         if (itsSection != section) {
             section = itsSection;
             auto *label = new QLabel(section, permissionList);
             QFont font = label->font();
             font.setBold(true);
             label->setFont(font);
-            label->setContentsMargins(0, layout->isEmpty() ? 0 : 12, 0, 4);
+            label->setContentsMargins(0, layout->count() == 0 ? 0 : 12, 0, 4);
             layout->addWidget(label);
         }
         addPermissionRow(layout, entry.permission);
@@ -402,6 +406,7 @@ void ChannelPermissionsPopup::addPermissionRow(QVBoxLayout *layout, Permission p
         QString text;
         QString name;
     };
+    const auto &theme = Core::Theme::Manager::instance();
     auto *group = new QButtonGroup(this);
     for (const Option &option : { Option{ Choice::Deny, QString(QChar(0x2715)), tr("Deny") }, Option{ Choice::Default, QStringLiteral("/"), tr("Default") }, Option{ Choice::Allow, QString(QChar(0x2713)), tr("Allow") } }) {
         auto *button = new QToolButton(permissionList);
@@ -410,6 +415,10 @@ void ChannelPermissionsPopup::addPermissionRow(QVBoxLayout *layout, Permission p
         button->setAccessibleName(QStringLiteral("%1: %2").arg(title, option.name));
         button->setCheckable(true);
         button->setFixedSize(30, 24);
+        if (option.choice != Choice::Default) {
+            const QColor color = theme.color(option.choice == Choice::Deny ? Core::Theme::Token::ChatError : Core::Theme::Token::StatusOnline);
+            button->setStyleSheet(QStringLiteral("QToolButton:checked { background: %1; color: white; }").arg(color.name()));
+        }
         group->addButton(button, static_cast<int>(option.choice));
         row->addWidget(button);
     }

@@ -76,6 +76,7 @@ public:
     void setRoleColorResolver(RoleColorResolver resolver);
     void setMarkdownRenderer(Core::Markdown::RenderFn renderer);
     void refreshAuthors();
+    void refreshTags();
     void refreshPost(Snowflake threadId);
 
     QTextDocument *previewDocument(Snowflake threadId, const QFont &font) const;

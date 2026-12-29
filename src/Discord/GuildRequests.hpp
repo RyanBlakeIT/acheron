@@ -170,10 +170,14 @@ struct ChannelEdit : Core::JsonUtils::JsonObject
     Field<int, true> userLimit;
     Field<Core::Snowflake, true> parentId;
     Field<QList<PermissionOverwrite>, true> permissionOverwrites;
+    Field<QList<ForumTag>, true> availableTags; // of a forum
+    Field<ChannelFlags, true> flags;
+    Field<QList<Core::Snowflake>, true> appliedTags; // of a post
+    Field<bool, true> archived;
 
     [[nodiscard]] bool isEmpty() const
     {
-        return !type.hasValue() && !name.hasValue() && !topic.hasValue() && !rateLimitPerUser.hasValue() && !userLimit.hasValue() && !parentId.hasValue() && !permissionOverwrites.hasValue();
+        return toJson().toBytes() == "{}";
     }
 
     Core::OrderedJson toJson() const
@@ -186,6 +190,10 @@ struct ChannelEdit : Core::JsonUtils::JsonObject
         insert(obj, "user_limit", userLimit);
         insert(obj, "parent_id", parentId);
         insert(obj, "permission_overwrites", permissionOverwrites);
+        insert(obj, "available_tags", availableTags);
+        insert(obj, "flags", flags);
+        insert(obj, "applied_tags", appliedTags);
+        insert(obj, "archived", archived);
         return obj;
     }
 };

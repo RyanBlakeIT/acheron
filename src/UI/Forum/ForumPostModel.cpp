@@ -117,6 +117,13 @@ void ForumPostModel::refreshAuthors()
         emit dataChanged(index(0), index(rows.size() - 1), { AuthorRole, AuthorColorRole });
 }
 
+void ForumPostModel::refreshTags()
+{
+    rebuildTagLookup();
+    if (!rows.isEmpty())
+        emit dataChanged(index(0), index(rows.size() - 1));
+}
+
 void ForumPostModel::rebuildTagLookup()
 {
     tagInfo.clear();
