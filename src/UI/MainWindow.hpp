@@ -287,6 +287,7 @@ private:
     // the DM the last notification was about, opened when it's clicked
     Core::Snowflake notifiedAccountId;
     Core::Snowflake notifiedChannelId;
+    QList<Core::Snowflake> notifiedMessageIds; // the last few
     QHash<QPair<Core::Snowflake, Core::Snowflake>, QPointer<GuildSettingsWindow>> guildSettingsWindows;
 
 private slots:
