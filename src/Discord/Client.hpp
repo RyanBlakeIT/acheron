@@ -250,6 +250,14 @@ public:
     void modifyGuild(Snowflake guildId, const GuildEdit &edit, const QMap<QString, QByteArray> &originalMd5s, ActionCallback callback);
     void deleteGuild(Snowflake guildId, ActionCallback callback);
 
+    void fetchScheduledMessages(ResultCallback<QList<ScheduledMessage>> callback);
+    void scheduleMessage(Snowflake channelId, const QString &content, const QDateTime &sendAt, Snowflake replyToMessageId, bool mentionRepliedUser,
+                         const QList<Core::PendingAttachment> &attachments, ActionCallback callback);
+    void editScheduledMessage(Snowflake id, const QString &content, qint64 flags, ActionCallback callback);
+    void rescheduleMessage(Snowflake id, const QDateTime &sendAt, ActionCallback callback);
+    void sendScheduledMessageNow(Snowflake id, ActionCallback callback);
+    void deleteScheduledMessage(Snowflake id, ActionCallback callback);
+
     void createRole(Snowflake guildId, ResultCallback<Role> callback);
     void modifyRole(Snowflake guildId, Snowflake roleId, const RoleEdit &edit, ActionCallback callback);
     void modifyRolePositions(Snowflake guildId, const QList<QPair<Snowflake, int>> &positions, ActionCallback callback);
