@@ -316,7 +316,7 @@ void ChannelTreeView::contextMenuEvent(QContextMenuEvent *event)
         emit markAsReadRequested(proxyIndex);
     });
 
-    if (addChannelActions && (nodeType == ChannelNode::Type::Category || nodeType == ChannelNode::Type::Channel || nodeType == ChannelNode::Type::Forum || isVoiceChannel))
+    if (addChannelActions && (nodeType == ChannelNode::Type::Category || nodeType == ChannelNode::Type::Channel || nodeType == ChannelNode::Type::Forum || nodeType == ChannelNode::Type::Thread || isVoiceChannel))
         addChannelActions(&menu, findAccountIdForIndex(sourceIndex), Core::Snowflake(sourceIndex.data(ChannelTreeModel::IdRole).toULongLong()));
 
     if (nodeType != ChannelNode::Type::Folder) {

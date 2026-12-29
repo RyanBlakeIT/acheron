@@ -126,7 +126,9 @@ set(PROJECT_SOURCES
     src/UI/Forum/ForumPostModel.cpp
     src/UI/Forum/ForumPostDelegate.cpp
     src/UI/Forum/ForumBrowser.cpp
+    src/UI/Forum/ForumTagsPopup.cpp
     src/UI/Forum/NewPostDialog.cpp
+    src/UI/Forum/PostTagsPopup.cpp
     src/UI/ThreadBrowser/ThreadBrowserPopup.cpp
     src/UI/PinnedMessages/PinnedMessagesPopup.cpp
     src/UI/Dialogs/TokenInputDialog.cpp

@@ -541,6 +541,7 @@ struct ForumTag : Core::JsonUtils::JsonObject
     Field<QString> name;
     Field<Core::Snowflake, false, true> emojiId;
     Field<QString, false, true> emojiName;
+    Field<bool, true> moderated; // only for those who can manage threads
 
     static ForumTag fromJson(const QJsonObject &obj)
     {
@@ -549,7 +550,20 @@ struct ForumTag : Core::JsonUtils::JsonObject
         get(obj, "name", tag.name);
         get(obj, "emoji_id", tag.emojiId);
         get(obj, "emoji_name", tag.emojiName);
+        get(obj, "moderated", tag.moderated);
         return tag;
+    }
+
+    Core::OrderedJson toJson() const
+    {
+        Core::OrderedJson obj;
+        if (id.hasValue() && id->isValid()) // a new one has none yet
+            insert(obj, "id", id);
+        insert(obj, "name", name);
+        obj.insert("moderated", moderated.valueOr(false));
+        obj.insert("emoji_id", emojiId.hasValue() ? QJsonValue(QString::number(emojiId.get())) : QJsonValue());
+        obj.insert("emoji_name", emojiName.hasValue() ? QJsonValue(emojiName.get()) : QJsonValue());
+        return obj;
     }
 };
 

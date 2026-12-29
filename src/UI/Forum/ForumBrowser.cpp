@@ -59,6 +59,13 @@ ForumBrowser::ForumBrowser(QWidget *parent) : QWidget(parent)
         emit postActivated(threadId, guildId);
     });
 
+    listView->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(listView, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        const QModelIndex index = listView->indexAt(pos);
+        if (index.isValid())
+            emit postMenuRequested(Snowflake(index.data(ForumPostModel::ThreadIdRole).toULongLong()), listView->viewport()->mapToGlobal(pos));
+    });
+
     auto *timeRefresh = new QTimer(this);
     timeRefresh->setInterval(60 * 1000);
     connect(timeRefresh, &QTimer::timeout, listView->viewport(), qOverload<>(&QWidget::update));
