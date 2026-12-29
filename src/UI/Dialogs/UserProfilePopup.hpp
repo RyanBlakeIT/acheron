@@ -143,6 +143,7 @@ private:
     QWidget *serverJoinRow = nullptr;
     QLabel *discordJoinLabel = nullptr;
     QLabel *friendsSinceLabel = nullptr;
+    QPushButton *friendButton = nullptr;
 
     QWidget *rolesSection = nullptr;
     QLabel *rolesLabel = nullptr;

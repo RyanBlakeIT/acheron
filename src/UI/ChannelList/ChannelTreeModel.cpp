@@ -1916,17 +1916,6 @@ void ChannelTreeModel::refreshRequests(Snowflake accountId)
     const auto counts = instance->requestCounts();
     const QModelIndex headerIndex = indexForNode(dmHeader);
 
-    if (!counts.any()) {
-        if (it == kids.end())
-            return;
-        const int row = static_cast<int>(it - kids.begin());
-        beginRemoveRows(headerIndex, row, row);
-        kids.erase(it);
-        endRemoveRows();
-        updateNodeAggregates(dmHeader);
-        return;
-    }
-
     ChannelNode *node = it != kids.end() ? it->get() : nullptr;
     if (!node) {
         auto created = std::make_unique<ChannelNode>();
