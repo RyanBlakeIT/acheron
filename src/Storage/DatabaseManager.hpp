@@ -23,6 +23,8 @@ public:
     void shutdown();
     // unused pages, they're read again when they're needed
     void releaseMemory();
+    // another Acheron already uses the cache files, so this one keeps its own in memory
+    void setCacheShared(bool shared) { cacheShared = shared; }
 
     QString openCacheDatabase(Core::Snowflake accountId);
     void closeCacheDatabase(Core::Snowflake accountId);
@@ -32,6 +34,7 @@ private:
     void setupPersistentTables();
     void setupCacheTables(const QString &connName);
 
+    bool cacheShared = false;
     QSqlDatabase persistentDb;
     QString persistentPath;
 };
