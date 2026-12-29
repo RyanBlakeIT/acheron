@@ -23,6 +23,7 @@ public:
 
     [[nodiscard]] QToolButton *emojiButton() const { return emojiPickerButton; }
     [[nodiscard]] QToolButton *gifButton() const { return gifPickerButton; }
+    [[nodiscard]] QToolButton *scheduleButton() const { return scheduleMenuButton; }
     [[nodiscard]] int heightForContent(int contentHeight) const;
 
 protected:
@@ -41,6 +42,7 @@ signals:
 private:
     void positionPickerButtons();
 
+    QToolButton *scheduleMenuButton;
     QToolButton *gifPickerButton;
     QToolButton *emojiPickerButton;
 };
@@ -51,6 +53,8 @@ class MessageInput : public QWidget
 public:
     explicit MessageInput(QWidget *parent = nullptr);
     void clear();
+    [[nodiscard]] QString text() const; // as it would be sent
+    [[nodiscard]] QList<Core::PendingAttachment> attachments() const;
     void setPlaceholder(const QString &name);
 
     void setReplyTarget(Core::Snowflake messageId, const QString &authorName,
@@ -85,6 +89,7 @@ signals:
     void editLastMessageRequested();
     void emojiPickerRequested(const QRect &globalAnchor);
     void gifPickerRequested(const QRect &globalAnchor);
+    void scheduleMenuRequested(const QRect &globalAnchor);
 
 private:
     ChatTextEdit *textEdit;

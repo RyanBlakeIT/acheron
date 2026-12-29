@@ -1018,6 +1018,79 @@ void Client::sendMessage(Snowflake channelId, const QString &content, const QStr
             });
 }
 
+static QString scheduledMessageEndpoint(Snowflake id = {})
+{
+    const QString endpoint = QStringLiteral("/users/@me/scheduled-messages");
+    return id.isValid() ? endpoint + QLatin1Char('/') + QString::number(id) : endpoint;
+}
+
+void Client::fetchScheduledMessages(ResultCallback<QList<ScheduledMessage>> callback)
+{
+    httpClient->get(scheduledMessageEndpoint(), {}, valueHandler<QList<ScheduledMessage>>("Fetching scheduled messages", std::move(callback), parseArray<ScheduledMessage>));
+}
+
+void Client::scheduleMessage(Snowflake channelId, const QString &content, const QDateTime &sendAt, Snowflake replyToMessageId, bool mentionRepliedUser,
+                             const QList<Core::PendingAttachment> &attachments, ActionCallback callback)
+{
+    QJsonObject payload;
+    payload["channel_id"] = QString::number(channelId);
+    payload["content"] = content;
+    payload["scheduled_timestamp"] = isoTimestamp(sendAt);
+    payload["flags"] = 0;
+    payload["attachments"] = QJsonArray();
+    if (replyToMessageId.isValid()) {
+        payload["message_reference"] = QJsonObject{ { "message_id", QString::number(replyToMessageId) }, { "channel_id", QString::number(channelId) } };
+        if (!mentionRepliedUser)
+            payload["allowed_mentions"] = allowedMentionsWithoutReplyPing();
+    }
+
+    if (attachments.isEmpty()) {
+        httpClient->post(scheduledMessageEndpoint(), payload, actionHandler("Scheduling a message", std::move(callback)));
+        return;
+    }
+
+    auto state = std::make_shared<UploadState>();
+    state->channelId = channelId;
+    state->nonce = QString::number(Snowflake::generateNonce());
+    state->attachments = attachments;
+    state->onUploaded = [this, payload, callback](const QJsonArray &uploaded) {
+        QJsonObject withFiles = payload;
+        withFiles["attachments"] = uploaded;
+        httpClient->post(scheduledMessageEndpoint(), withFiles, actionHandler("Scheduling a message", callback));
+    };
+    state->onFailed = [callback](const QString &error) {
+        if (callback)
+            callback(Core::Result<void>::makeError(error));
+    };
+    for (int i = 0; i < attachments.size(); i++) {
+        state->uploadFilenames.append(QString());
+        state->uploaded.append(false);
+    }
+    state->cancelFlag = std::make_shared<std::atomic<bool>>(false);
+    activeUploads.insert(state->nonce, state);
+    uploadAttachmentsAndSend(state);
+}
+
+void Client::editScheduledMessage(Snowflake id, const QString &content, qint64 flags, ActionCallback callback)
+{
+    httpClient->patch(scheduledMessageEndpoint(id), QJsonObject{ { "content", content }, { "flags", flags } }, actionHandler("Editing a scheduled message", std::move(callback)));
+}
+
+void Client::rescheduleMessage(Snowflake id, const QDateTime &sendAt, ActionCallback callback)
+{
+    httpClient->patch(scheduledMessageEndpoint(id), QJsonObject{ { "scheduled_timestamp", isoTimestamp(sendAt) } }, actionHandler("Rescheduling a message", std::move(callback)));
+}
+
+void Client::sendScheduledMessageNow(Snowflake id, ActionCallback callback)
+{
+    httpClient->send(HttpClient::Method::POST, scheduledMessageEndpoint(id) + "/send", {}, {}, actionHandler("Sending a scheduled message", std::move(callback)));
+}
+
+void Client::deleteScheduledMessage(Snowflake id, ActionCallback callback)
+{
+    httpClient->delete_(scheduledMessageEndpoint(id), actionHandler("Deleting a scheduled message", std::move(callback)));
+}
+
 void Client::uploadAttachmentsAndSend(const std::shared_ptr<UploadState> &state)
 {
     QJsonArray files;
