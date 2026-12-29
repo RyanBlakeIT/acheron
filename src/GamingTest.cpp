@@ -17,6 +17,8 @@
 #include "UI/Chat/ChatView.hpp"
 #include "UI/Chat/ChatLayout.hpp"
 #include <QtSql>
+#include <QLoggingCategory>
+#include <QSystemTrayIcon>
 #include <QComboBox>
 #include <QContextMenuEvent>
 #include <QLineEdit>
@@ -78,6 +80,12 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  Q_UNUSED(state); Q_UNUSED(message); Q_UNUSED(splitter); Q_UNUSED(members); Q_UNUSED(vbar); Q_UNUSED(chat); Q_UNUSED(mode);
  w.resize(1000, 640); w.move(40, 40); wait(500);
  auto db = [&](const QString &n) { for (const QString &c : QSqlDatabase::connectionNames()) { if (c == "Acheron_VoiceHistory") continue; QSqlDatabase d = QSqlDatabase::database(c, false); QSqlQuery q(d); QString rows = "-", ok; if (q.exec("SELECT COUNT(*) FROM messages") && q.next()) rows = q.value(0).toString(); if (q.exec("PRAGMA integrity_check") && q.next()) ok = q.value(0).toString(); say(n + ": " + QFileInfo(d.databaseName()).fileName() + " messages=" + rows + " " + ok); } };
+ Q_UNUSED(db);
+ static int toasts = 0; QLoggingCategory::setFilterRules("qt.qpa.tray*=true"); static QtMessageHandler before = nullptr; before = qInstallMessageHandler([](QtMsgType t, const QMessageLogContext &c, const QString &m) { if (m.contains("showMessage")) { toasts++; say("   qt: " + m.left(160)); } if (before) before(t, c, m); });
+ auto dm = [&](qint64 id, const QString &text, const QString &what) { toasts = 0; emit gw->gatewayMessageCreate(Discord::Message::fromJson({{"id",QString::number(id)},{"channel_id","900"},{"author",user(2,"Ann")},{"content",text},{"timestamp","2026-12-29T01:00:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"tts",false},{"pinned",false}})); wait(1500); say(QString("%1: %2 toast(s), title '%3'").arg(what).arg(toasts).arg(w.windowTitle())); };
+ say(QString("tray available %1, messages %2").arg(QSystemTrayIcon::isSystemTrayAvailable()).arg(QSystemTrayIcon::supportsMessages()));
+ dm(8000000000001ll, "hello", "new message"); dm(8000000000001ll, "hello", "same message again"); dm(8000000000002ll, "hello", "another with the same text"); dm(8000000000001ll, "hello", "the first once more"); w.showMinimized(); wait(300); dm(8000000000003ll, "minimized", "minimized"); w.hide(); dm(8000000000004ll, "hidden", "hidden");
+ say("done"); return;
  Q_UNUSED(db);
  auto shoot = [&](const QString &n) { wait(300); QPixmap all = w.grab(); if (auto *d = QApplication::activeModalWidget()) { all = d->grab(); } all.save("shot_" + n + ".png"); };
  auto pick = [&](QWidget *view, const QPoint &pos, const QString &n, const QString &wanted) { QTimer::singleShot(300, [&, n, wanted] { auto *m = qobject_cast<QMenu *>(QApplication::activePopupWidget()); if (!m) { say("[" + n + "] no menu"); return; } QStringList t; for (QAction *a : m->actions()) t << (a->isSeparator() ? "--" : a->text()); say("[" + n + "] menu: " + t.join(" | ")); m->grab().save("shot_menu-" + n + ".png"); for (QAction *a : m->actions()) if (a->text() == wanted) { m->close(); a->trigger(); return; } m->close(); }); QContextMenuEvent e(QContextMenuEvent::Mouse, pos, view->mapToGlobal(pos)); QApplication::sendEvent(view, &e); wait(400); };
