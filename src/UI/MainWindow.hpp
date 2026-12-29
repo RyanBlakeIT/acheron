@@ -189,6 +189,9 @@ private:
     void jumpToMessageLink(Core::Snowflake channelId, Core::Snowflake messageId);
     void setChannelToolbarTargets(Core::Snowflake threadBrowserChannel, Core::Snowflake pinsChannel);
     void openPinnedMessages();
+    void showScheduleMenu(const QRect &globalAnchor);
+    void scheduleFromChatInput(const QDateTime &sendAt);
+    void openScheduledMessages();
     void openPinnedMessagesOf(Core::Snowflake channelId);
     void onPinsReadStateChanged(Core::Snowflake channelId);
     void ackPinsIfUnread();

@@ -1,5 +1,6 @@
 #include "MainWindow.hpp"
 
+#include <QToolTip>
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
@@ -62,6 +63,8 @@
 #include "Dialogs/ConfirmPopup.hpp"
 #include "Dialogs/CustomStatusPopup.hpp"
 #include "Dialogs/UserProfilePopup.hpp"
+#include "ScheduledMessages/ScheduleTime.hpp"
+#include "ScheduledMessages/ScheduledMessagesPopup.hpp"
 #include "StreamPreviewPopup.hpp"
 #ifdef ACHERON_HAVE_VIDEO
 #include "Call/CallVideoMenu.hpp"
@@ -1737,6 +1740,7 @@ void MainWindow::setupUi()
     chatView->setResizeMode(QListView::Adjust);
 
     connect(messageInput, &MessageInput::sendMessage, this, &MainWindow::sendFromChatInput);
+    connect(messageInput, &MessageInput::scheduleMenuRequested, this, &MainWindow::showScheduleMenu);
 
     connect(messageInput, &MessageInput::editLastMessageRequested, chatView, &ChatView::editLastOwnMessage);
     connect(chatView, &ChatView::inlineEditFinished, messageInput, qOverload<>(&QWidget::setFocus));
@@ -3480,6 +3484,51 @@ void MainWindow::onExpressionPickerClosed()
     chatView->setReactionPickerOpen(false);
     messageInput->setEmojiPickerOpen(false);
     messageInput->setGifPickerOpen(false);
+}
+
+void MainWindow::showScheduleMenu(const QRect &globalAnchor)
+{
+    if (!currentInstance)
+        return;
+    QMenu menu(this);
+    ScheduleTime::addMenuActions(&menu, this, [this](const QDateTime &sendAt) { scheduleFromChatInput(sendAt); });
+    const bool anythingToSend = !messageInput->text().isEmpty() || !messageInput->attachments().isEmpty();
+    for (QAction *action : menu.actions())
+        action->setEnabled(anythingToSend);
+    menu.addSeparator();
+    connect(menu.addAction(tr("Scheduled Messages...")), &QAction::triggered, this, &MainWindow::openScheduledMessages);
+    menu.exec(globalAnchor.topRight() - QPoint(menu.sizeHint().width(), menu.sizeHint().height()));
+}
+
+void MainWindow::scheduleFromChatInput(const QDateTime &sendAt)
+{
+    const Snowflake channelId = chatModel->getActiveChannelId();
+    const QString text = messageInput->text();
+    const QList<Core::PendingAttachment> attachments = messageInput->attachments();
+    if (!currentInstance || !channelId.isValid() || (text.isEmpty() && attachments.isEmpty()))
+        return;
+
+    currentInstance->discord()->scheduleMessage(
+            channelId, text, sendAt, messageInput->replyTargetMessageId(), messageInput->replyMentionsAuthor(), attachments,
+            [self = QPointer<MainWindow>(this), channelId, text, sendAt](const Core::Result<void> &result) {
+                if (!self)
+                    return;
+                if (!result.success()) {
+                    const bool full = result.code == Discord::ApiError::TooManyScheduledMessages;
+                    QMessageBox::warning(self, tr("Schedule Message"), full ? tr("You can't schedule any more messages. Discord allows one at a time, or 25 with Nitro.") : result.error);
+                    return;
+                }
+                // what was typed stays until it's certain
+                if (self->chatModel->getActiveChannelId() == channelId && self->messageInput->text() == text)
+                    self->messageInput->clear();
+                QToolTip::showText(self->messageInput->mapToGlobal(QPoint(8, -28)), tr("Scheduled: %1").arg(ScheduleTime::label(sendAt)), self->messageInput, {}, 4000);
+            });
+}
+
+void MainWindow::openScheduledMessages()
+{
+    if (currentInstance)
+        (new ScheduledMessagesPopup(currentInstance, this))->open();
 }
 
 bool MainWindow::sendFromChatInput(const QString &text, const QList<Core::PendingAttachment> &attachments)

@@ -847,6 +847,38 @@ struct Sticker : Core::JsonUtils::JsonObject
     }
 };
 
+// waits on Discord's side until it's sent
+struct ScheduledMessage : Core::JsonUtils::JsonObject
+{
+    static constexpr int WAITING = 0; // any other state is why it couldn't be sent
+
+    Field<Core::Snowflake> id;
+    Field<QDateTime> sendAt;
+    Field<Core::Snowflake> channelId;
+    QString content;
+    qint64 flags = 0;
+    int state = WAITING;
+    int attachmentCount = 0;
+    bool isPoll = false;
+
+    [[nodiscard]] bool failed() const { return state != WAITING; }
+
+    static ScheduledMessage fromJson(const QJsonObject &obj)
+    {
+        const QJsonObject created = obj.value("create_args").toObject();
+        ScheduledMessage message;
+        get(obj, "scheduled_message_id", message.id);
+        get(obj, "send_at_timestamp", message.sendAt);
+        get(created, "channel_id", message.channelId);
+        message.content = created.value("content").toString();
+        message.flags = created.value("flags").toVariant().toLongLong();
+        message.state = obj.value("state").toInt();
+        message.attachmentCount = int(obj.value("attachment_uploads").toArray().size());
+        message.isPoll = created.value("poll").isObject();
+        return message;
+    }
+};
+
 struct Ban : Core::JsonUtils::JsonObject
 {
     Field<User> user;

@@ -29,7 +29,7 @@ constexpr int MaxTextEditHeight = 200;
 constexpr int PickerButtonSize = 28;
 constexpr int PickerButtonIconSize = 20;
 constexpr int PickerButtonGap = 4;
-constexpr int PickerButtonCount = 2;
+constexpr int PickerButtonCount = 3;
 constexpr int PickerButtonsWidth = PickerButtonCount * (PickerButtonSize + PickerButtonGap);
 
 QToolButton *makePickerButton(const char *iconName, const QString &toolTip, QWidget *parent)
@@ -58,6 +58,7 @@ ChatTextEdit::ChatTextEdit(QWidget *parent) : QTextEdit(parent)
     setPlaceholderText("Message...");
     setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 
+    scheduleMenuButton = makePickerButton(Core::Theme::Icons::Name::Clock, tr("Schedule message"), this);
     gifPickerButton = makePickerButton(Core::Theme::Icons::Name::ImagePlay, tr("Open GIF picker"), this);
     emojiPickerButton = makePickerButton(Core::Theme::Icons::Name::Smile, tr("Select emoji"), this);
     setViewportMargins(0, 0, PickerButtonsWidth, 0);
@@ -73,8 +74,11 @@ void ChatTextEdit::positionPickerButtons()
 {
     const int left = viewport()->geometry().right() + 1 + PickerButtonGap;
     const int top = (heightForContent(fontMetrics().lineSpacing()) - PickerButtonSize) / 2;
-    gifPickerButton->move(left, top);
-    emojiPickerButton->move(left + PickerButtonSize + PickerButtonGap, top);
+    int x = left;
+    for (QToolButton *button : { scheduleMenuButton, gifPickerButton, emojiPickerButton }) {
+        button->move(x, top);
+        x += PickerButtonSize + PickerButtonGap;
+    }
 }
 
 int ChatTextEdit::heightForContent(int contentHeight) const
@@ -92,6 +96,7 @@ void ChatTextEdit::changeEvent(QEvent *e)
     if (e->type() != QEvent::EnabledChange)
         return;
 
+    scheduleMenuButton->setVisible(isEnabled());
     gifPickerButton->setVisible(isEnabled());
     emojiPickerButton->setVisible(isEnabled());
     setViewportMargins(0, 0, isEnabled() ? PickerButtonsWidth : 0, 0);
@@ -201,10 +206,9 @@ MessageInput::MessageInput(QWidget *parent) : QWidget(parent)
     connect(textEdit, &ChatTextEdit::returnPressed, [this]() {
         if (sendBlocked)
             return;
-        QString txt = toMessageText(textEdit->document()).trimmed();
+        const QString txt = text();
         if (txt.isEmpty() && !attachmentPanel->hasAttachments())
             return;
-        txt = Core::UnicodeEmojiIndex::instance().translateNamesToSurrogates(txt);
         emit sendMessage(txt, attachmentPanel->attachments());
         clear();
     });
@@ -212,6 +216,10 @@ MessageInput::MessageInput(QWidget *parent) : QWidget(parent)
     connect(textEdit, &ChatTextEdit::editLastMessageRequested, this, &MessageInput::editLastMessageRequested);
     connect(textEdit->emojiButton(), &QToolButton::clicked, this, &MessageInput::requestEmojiPicker);
     connect(textEdit->gifButton(), &QToolButton::clicked, this, &MessageInput::requestGifPicker);
+    connect(textEdit->scheduleButton(), &QToolButton::clicked, this, [this] {
+        const QToolButton *button = textEdit->scheduleButton();
+        emit scheduleMenuRequested(QRect(button->mapToGlobal(QPoint(0, 0)), button->size()));
+    });
 
     connect(textEdit, &ChatTextEdit::escapePressed, this, [this]() {
         clearReplyTarget();
@@ -254,6 +262,16 @@ void MessageInput::clear()
     clearReplyTarget();
     attachmentPanel->clearAttachments();
     adjustHeight();
+}
+
+QString MessageInput::text() const
+{
+    return Core::UnicodeEmojiIndex::instance().translateNamesToSurrogates(toMessageText(textEdit->document()).trimmed());
+}
+
+QList<Core::PendingAttachment> MessageInput::attachments() const
+{
+    return attachmentPanel->attachments();
 }
 
 void MessageInput::queueAttachments(const QList<QUrl> &urls)
