@@ -276,7 +276,8 @@ public:
 
     // removing ignores an incoming friend request, cancels an outgoing one, or unfriends.
     // location is where in the client it's done, as the official one names it
-    void addFriend(Snowflake userId, const QString &location, ActionCallback callback); // or accept their request
+    // adds or accepts. Without confirmedStranger, accepting someone you have nothing in common with fails with StrangerNotConfirmed
+    void addFriend(Snowflake userId, const QString &location, bool confirmedStranger, ActionCallback callback);
     void sendFriendRequest(const QString &username, ActionCallback callback);
     void removeRelationship(Snowflake userId, ActionCallback callback);
     // DMs from people you don't share a friendship with can arrive as message requests

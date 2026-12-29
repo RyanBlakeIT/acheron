@@ -2,7 +2,6 @@
 #include "../../fork/UpdateChecker.hpp" // fork
 #include "Core/BadDomains.hpp"
 
-#include <QToolTip>
 #include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
@@ -14,6 +13,7 @@
 #include <QRandomGenerator>
 #include <QSettings>
 #include <QSystemTrayIcon>
+#include <QToolTip>
 
 #include <algorithm>
 #include <utility>
