@@ -89,6 +89,10 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  auto rows = [&] { say("   tree: " + tree(tree1, tree1->rootIndex())); };
  const auto chan = [&](QJsonObject o) { o["guild_id"] = "100"; return o; };
  rows();
+ auto where = [&](const QString &row) { auto x = find(tree1->rootIndex(), row); const QRect r = tree1->visualRect(x); say(QString("   %1 at %2,%3 %4x%5 indexAt=%6 type=%7 viewport=%8x%9").arg(row).arg(r.x()).arg(r.y()).arg(r.width()).arg(r.height()).arg(tree1->indexAt(r.center()).data().toString()).arg(x.data(UI::ChannelTreeModel::TypeRole).toInt()).arg(tree1->viewport()->width()).arg(tree1->viewport()->height())); };
+ where("Stage"); where("Lounge"); onTree("Stage", ""); onTree("Stage", "Edit Channel"); if (auto *d = dialog()) { auto *sp = d->findChild<QSpinBox *>(); say(QString("   max=%1").arg(sp->maximum())); shoot("edit-stage"); press("Cancel"); }
+ onTree("Lounge", "Edit Channel"); press("Cancel"); where("Stage"); onTree("Stage", "Edit Channel"); press("Cancel"); onTree("Meeting & more", "Edit Channel"); press("Cancel");
+ say("done"); return;
  onTree("Talk", "Create Channel"); types(); shoot("create"); press("Create Channel"); name("  new one "); press("Create Channel");
  emit gw->gatewayChannelCreate(Discord::ChannelCreate::fromJson(chan(ch(130, 0, "new-one", 110)))); wait(300); rows();
  onTree("general", "Edit Channel"); shoot("edit-text"); press("Save"); say("   (nothing changed, nothing sent)");
