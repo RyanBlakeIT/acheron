@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QHash>
+#include <QMap>
 #include <QPointer>
 
 #include "Discord/Entities.hpp"
@@ -56,7 +56,7 @@ private:
     QListWidget *targets;
     QPushButton *removeButton;
     QWidget *permissionList;
-    QHash<Discord::Permission, QButtonGroup *> choices;
+    QMap<Discord::Permission, QButtonGroup *> choices;
 };
 
 } // namespace UI
