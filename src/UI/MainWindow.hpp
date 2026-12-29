@@ -52,6 +52,7 @@ class AccountsModel;
 class SettingsWindow;
 class ChannelDelegate;
 class ChannelTreeView;
+class ServerHeader;
 class ServerRailView;
 class ServerRailModel;
 struct ChannelNode;
@@ -145,6 +146,7 @@ private:
     void openChannelTopicPopup();
     void showUserProfile(Core::ClientInstance *instance, Core::Snowflake userId, Core::Snowflake guildId, QWidget *aboveModalPopup = nullptr);
     QWidget *buildLeftSide();
+    void showServerMenu();
     void onRailAccountHomeSelected(Core::Snowflake accountId);
     void onRailAccountHomeClicked(Core::Snowflake accountId);
     void moveServer(Core::Snowflake accountId, const Core::ServerOrder::Item &moved, const Core::ServerOrder::Item &anchor, Core::ServerOrder::Place place);
@@ -276,7 +278,7 @@ private:
     QWidget *leftSideWidget = nullptr;
     ServerRailView *serverRail = nullptr;
     ServerRailModel *serverRailModel = nullptr;
-    QLabel *guildHeaderLabel = nullptr;
+    ServerHeader *serverHeader = nullptr;
 
     AccountsModel *accountsModel;
 
