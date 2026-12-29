@@ -3194,6 +3194,14 @@ void MainWindow::onDirectMessage(Core::ClientInstance *instance, const Discord::
     if (isActiveWindow() && !isMinimized() && instance == currentInstance && chatModel->getActiveChannelId() == channelId)
         return;
 
+    // it can come again, or to another account that's in the same group
+    static constexpr int REMEMBERED_MESSAGES = 20;
+    if (notifiedMessageIds.contains(message.id.get()))
+        return;
+    notifiedMessageIds.append(message.id.get());
+    if (notifiedMessageIds.size() > REMEMBERED_MESSAGES)
+        notifiedMessageIds.removeFirst();
+
     const QSettings stored;
 
 #ifndef ACHERON_NO_VOICE
