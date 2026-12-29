@@ -17,6 +17,9 @@
 #include "UI/Chat/ChatView.hpp"
 #include "UI/Chat/ChatLayout.hpp"
 #include <QtSql>
+#include <QListWidget>
+#include <QToolButton>
+#include "UI/GuildSettings/ChannelPermissionsPopup.hpp"
 #include "UI/Requests/RequestsPage.hpp"
 #include "UI/Dialogs/UserProfilePopup.hpp"
 #include "Core/RelationshipManager.hpp"
@@ -83,6 +86,37 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  Q_UNUSED(state); Q_UNUSED(message); Q_UNUSED(splitter); Q_UNUSED(members); Q_UNUSED(vbar); Q_UNUSED(chat); Q_UNUSED(mode);
  w.resize(1000, 640); w.move(40, 40); wait(500);
  auto db = [&](const QString &n) { for (const QString &c : QSqlDatabase::connectionNames()) { if (c == "Acheron_VoiceHistory") continue; QSqlDatabase d = QSqlDatabase::database(c, false); QSqlQuery q(d); QString rows = "-", ok; if (q.exec("SELECT COUNT(*) FROM messages") && q.next()) rows = q.value(0).toString(); if (q.exec("PRAGMA integrity_check") && q.next()) ok = q.value(0).toString(); say(n + ": " + QFileInfo(d.databaseName()).fileName() + " messages=" + rows + " " + ok); } };
+ if (true) {
+ Q_UNUSED(db);
+ auto shoot = [&](const QString &n) { wait(300); QPixmap all = w.grab(); if (auto *d = QApplication::activeModalWidget()) { all = d->grab(); } all.save("shot_" + n + ".png"); };
+ auto pick = [&](QWidget *view, const QPoint &pos, const QString &n, const QString &wanted) { QTimer::singleShot(300, [&, n, wanted] { auto *m = qobject_cast<QMenu *>(QApplication::activePopupWidget()); if (!m) { say("[" + n + "] no menu"); return; } QStringList t; for (QAction *a : m->actions()) t << (a->isSeparator() ? "--" : a->text()); say("[" + n + "] menu: " + t.join(" | ")); m->grab().save("shot_menu-" + n + ".png"); for (QAction *a : m->actions()) if (a->text() == wanted) { m->close(); a->trigger(); return; } m->close(); }); QContextMenuEvent e(QContextMenuEvent::Mouse, pos, view->mapToGlobal(pos)); QApplication::sendEvent(view, &e); wait(400); };
+ auto onTree = [&](const QString &row, const QString &wanted) { auto x = find(tree1->rootIndex(), row); if (!x.isValid()) { say("no row " + row); return; } tree1->scrollTo(x); pick(tree1->viewport(), tree1->visualRect(x).center(), row, wanted); };
+ auto dialog = [&]() -> QWidget * { auto *d = QApplication::activeModalWidget(); if (!d) say("no dialog"); return d; };
+ auto press = [&](const QString &text) { auto *d = dialog(); if (!d) return; for (auto *b : d->findChildren<QPushButton *>()) if (b->text() == text) { say(QString("   press '%1' enabled=%2").arg(text).arg(b->isEnabled())); b->click(); wait(700); if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) { say("   error box: " + box->text()); box->accept(); wait(100); } return; } say("no button " + text); };
+ auto types = [&] { auto *d = dialog(); if (!d) return; auto *c = d->findChild<QComboBox *>(); QStringList t; for (int i = 0; c && i < c->count(); i++) t << c->itemText(i); say("   choices: " + t.join(",")); };
+ auto name = [&](const QString &t) { if (auto *d = dialog()) d->findChild<QLineEdit *>()->setText(t); };
+ auto chan = [&](QJsonObject o) { o["guild_id"] = "100"; return o; };
+ auto ow = [](const char *id, int type, const char *allow, const char *deny) { return QJsonObject{{"id",id},{"type",type},{"allow",allow},{"deny",deny}}; };
+ auto update = [&](int id, int type, const char *n, int parent, QJsonArray o) { auto c = chan(ch(id, type, n, parent)); c["permission_overwrites"] = o; emit gw->gatewayChannelUpdate(Discord::ChannelUpdate::fromJson(c)); wait(200); };
+ { Discord::GuildRoleCreate e; e.guildId = Snowflake(100); e.role = Discord::Role::fromJson({{"id","500"},{"name","Mods"},{"permissions","0"},{"position",2},{"color",0x33cc66},{"hoist",false},{"managed",false},{"mentionable",false}}); emit gw->gatewayGuildRoleCreate(e); e.role = Discord::Role::fromJson({{"id","501"},{"name","Players"},{"permissions","0"},{"position",1},{"color",0},{"hoist",false},{"managed",false},{"mentionable",false}}); emit gw->gatewayGuildRoleCreate(e); wait(200); }
+ update(110, 4, "Talk", 0, {ow("100", 0, "0", "1024"), ow("500", 0, "1024", "0")});
+ update(111, 0, "general", 110, {ow("500", 0, "2048", "1125899906842624")});
+ auto popup = [&]() -> QWidget * { for (QWidget *x : QApplication::topLevelWidgets()) for (auto *d : x->findChildren<UI::ChannelPermissionsPopup *>()) if (d->isVisible()) return d; for (auto *d : w.findChildren<UI::ChannelPermissionsPopup *>()) if (d->isVisible()) return d; say("no permissions popup"); return nullptr; };
+ auto targets = [&] { auto *d = popup(); if (!d) return; auto *l = d->findChild<QListWidget *>(); QStringList t; for (int i = 0; i < l->count(); i++) t << (l->item(i) == l->currentItem() ? "*" : "") + l->item(i)->text(); say("   targets: " + t.join(", ")); };
+ auto state = [&](const QString &what) { auto *d = popup(); if (!d) return; QStringList set; int rows = 0, off = 0; for (auto *b : d->findChildren<QToolButton *>()) { if (b->accessibleName().endsWith(": Default")) { rows++; if (!b->isEnabled()) off++; } if (b->isChecked() && !b->accessibleName().endsWith(": Default")) set << b->accessibleName(); } say(QString("   [%1] rows=%2 off=%3 set: %4").arg(what).arg(rows).arg(off).arg(set.join(", "))); };
+ auto set = [&](const QString &n) { if (auto *d = popup()) { for (auto *b : d->findChildren<QToolButton *>()) if (b->accessibleName() == n) { b->click(); return; } say("no " + n); } };
+ auto go = [&](int row) { if (auto *d = popup()) d->findChild<QListWidget *>()->setCurrentRow(row); };
+ auto hit = [&](const QString &text) { if (auto *d = popup()) { for (auto *b : d->findChildren<QPushButton *>()) if (b->text() == text) { say(QString("   hit '%1' enabled=%2").arg(text).arg(b->isEnabled())); b->click(); wait(700); return; } say("no button " + text); } };
+ onTree("general", "Edit Permissions"); targets(); state("everyone"); shoot("permissions"); go(1); state("mods"); set("Send Messages and Create Posts: Default"); set("Attach Files: Deny"); go(0); set("View Channel: Deny"); go(1); state("mods after");
+ update(111, 0, "general", 110, {ow("500", 0, "2048", "1125899906842624"), ow("501", 0, "64", "0")}); say("   (someone else added Players)"); hit("Save");
+ onTree("general", "Edit Channel"); { auto *d = dialog(); for (auto *b : d->findChildren<QPushButton *>()) if (b->text() == "Permissions...") b->click(); wait(400); } targets(); shoot("over-edit");
+ hit("Add..."); { auto *d = QApplication::activeModalWidget(); auto *l = d->findChild<QListWidget *>(); QStringList t; for (int i = 0; i < l->count(); i++) t << l->item(i)->text(); say("   can add: " + t.join(", ")); d->findChild<QLineEdit *>()->setText("an"); wait(100); t.clear(); for (int i = 0; i < l->count(); i++) t << l->item(i)->text(); say("   filtered: " + t.join(", ")); shoot("add"); if (l->count()) l->setCurrentRow(l->count() - 1); for (auto *b : d->findChildren<QPushButton *>()) if (b->text() == "Add") b->click(); wait(300); } targets();
+ set("View Channel: Allow"); go(1); hit("Remove"); targets(); go(0); { auto *d = popup(); for (auto *b : d->findChildren<QPushButton *>()) if (b->text() == "Remove") say(QString("   everyone removable=%1").arg(b->isEnabled())); } hit("Save"); press("Cancel");
+ onTree("general", "Edit Permissions"); hit("Copy from Category"); targets(); state("everyone copied"); go(1); state("mods copied"); hit("Save");
+ onTree("general", "Edit Permissions"); hit("Save"); say("   (nothing changed, nothing sent)");
+ onTree("Lounge", "Edit Permissions"); state("voice"); shoot("voice"); hit("Cancel"); onTree("Talk", "Edit Permissions"); state("category"); hit("Cancel"); onTree("Stage", "Edit Permissions"); state("stage"); hit("Cancel");
+ say("done"); return;
+ }
  if (true) {
  Q_UNUSED(db);
  auto shoot = [&](const QString &n) { wait(300); QPixmap all = w.grab(); if (auto *d = QApplication::activeModalWidget()) { all = d->grab(); } all.save("shot_" + n + ".png"); };
