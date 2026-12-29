@@ -154,6 +154,8 @@ set(PROJECT_SOURCES
     src/UI/MemberList/MemberListDelegate.cpp
     src/UI/MemberList/MemberListView.cpp
     src/UI/Input/MessageInput.cpp
+    src/UI/ScheduledMessages/ScheduleTime.cpp
+    src/UI/ScheduledMessages/ScheduledMessagesPopup.cpp
     src/UI/Input/EmojiAutocompletePopup.cpp
     src/UI/Input/MentionSuggestions.cpp
     src/UI/Input/MentionText.cpp

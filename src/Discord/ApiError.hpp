@@ -24,6 +24,7 @@ struct ApiError
     static constexpr int CannotResizeAnimated = 50138;
     static constexpr int TooManyThreads = 160006;
     static constexpr int TooManyAnnouncementThreads = 160007;
+    static constexpr int TooManyScheduledMessages = 640003;
 
     int code = 0;
     QString message;
