@@ -2,6 +2,7 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -26,6 +27,20 @@ RequestsPage::RequestsPage(QWidget *parent)
     titleFont.setPointSizeF(titleFont.pointSizeF() * 1.3);
     title->setFont(titleFont);
     layout->addWidget(title);
+
+    auto *addFriend = new QHBoxLayout;
+    username = new QLineEdit(this);
+    username->setPlaceholderText(tr("Add a friend by their username"));
+    username->setMaximumWidth(400);
+    addFriend->addWidget(username, 1);
+    auto *send = new QPushButton(tr("Send Friend Request"), this);
+    send->setEnabled(false);
+    connect(username, &QLineEdit::textChanged, send, [send](const QString &text) { send->setEnabled(!text.trimmed().isEmpty()); });
+    connect(username, &QLineEdit::returnPressed, send, &QPushButton::click);
+    connect(send, &QPushButton::clicked, this, &RequestsPage::sendFriendRequest);
+    addFriend->addWidget(send);
+    addFriend->addStretch(1);
+    layout->addLayout(addFriend);
 
     status = new QLabel(this);
     status->setWordWrap(true);
@@ -52,6 +67,8 @@ void RequestsPage::setInstance(Core::ClientInstance *newInstance)
     for (const auto &c : connections)
         disconnect(c);
     connections.clear();
+    if (instance != newInstance)
+        username->clear();
     instance = newInstance;
     status->hide();
     if (instance) {
@@ -101,7 +118,7 @@ void RequestsPage::rebuild()
             if (isIncoming) {
                 actions.append({ tr("Accept"), [this, client, userId] {
                                     runAction(tr("accept the friend request"), [client, userId](auto done) {
-                                        client->acceptFriendRequest(userId, [done](const auto &r) { done(r.success(), r.error); });
+                                        client->addFriend(userId, QStringLiteral("Friends"), [done](const auto &r) { done(r.success(), r.error); });
                                     });
                                 } });
             }
@@ -159,6 +176,27 @@ void RequestsPage::rebuild()
     }
 }
 
+
+void RequestsPage::sendFriendRequest()
+{
+    QString name = username->text().trimmed();
+    if (name.startsWith(QLatin1Char('@')))
+        name.remove(0, 1);
+    if (!instance || name.isEmpty())
+        return;
+
+    status->hide();
+    QPointer<RequestsPage> self(this);
+    instance->discord()->sendFriendRequest(name, [self, name](const Core::Result<void> &result) {
+        if (!self)
+            return;
+        if (result.success())
+            self->username->clear();
+        self->status->setTextFormat(Qt::PlainText);
+        self->status->setText(result.success() ? tr("Sent a friend request to %1.").arg(name) : tr("Couldn't send a friend request to %1: %2").arg(name, result.error));
+        self->status->show();
+    });
+}
 
 void RequestsPage::addSection(const QString &title)
 {

@@ -34,6 +34,7 @@
 #include "Discord/CdnUrls.hpp"
 #include "Discord/Client.hpp"
 #include "UI/Chat/MessageTextBrowser.hpp"
+#include "UI/FriendActions.hpp"
 
 namespace Acheron {
 namespace UI {
@@ -420,7 +421,17 @@ QWidget *UserProfilePopup::buildBody()
     serverJoinRow = buildInfoRow(Core::Theme::Icons::Name::IdCard, serverJoinLabel, false);
     infoBlockLayout->addWidget(serverJoinRow);
     infoBlockLayout->addWidget(buildInfoRow(Core::Theme::Icons::Name::MessageCircle, discordJoinLabel, false));
-    infoBlockLayout->addWidget(buildInfoRow(Core::Theme::Icons::Name::Handshake, friendsSinceLabel, true));
+    QWidget *friendRow = buildInfoRow(Core::Theme::Icons::Name::Handshake, friendsSinceLabel, true);
+    friendButton = new QPushButton(friendRow);
+    friendButton->setAutoDefault(false);
+    friendButton->hide();
+    connect(friendButton, &QPushButton::clicked, this, [this] {
+        const auto actions = FriendActions::forUser(this, instance, userId, QStringLiteral("User Profile"));
+        if (!actions.isEmpty())
+            actions.first().run();
+    });
+    friendRow->layout()->addWidget(friendButton);
+    infoBlockLayout->addWidget(friendRow);
     leftCol->addWidget(infoBlock);
 
     rolesSection = new QWidget(leftContent);
@@ -1013,6 +1024,12 @@ void UserProfilePopup::renderFriendStatus()
     auto rel = instance->relationships()->getRelationship(userId);
     const auto type = (rel.has_value() && rel->type.hasValue()) ? rel->type.get()
                                                                 : Discord::RelationshipType::NONE;
+
+    // removing a friend is left to their menu
+    const auto actions = type == Discord::RelationshipType::FRIEND ? QList<FriendActions::Action>() : FriendActions::forUser(this, instance, userId, {});
+    friendButton->setVisible(!actions.isEmpty());
+    if (!actions.isEmpty())
+        friendButton->setText(actions.first().label);
 
     QString text;
     bool emphasized = false;
