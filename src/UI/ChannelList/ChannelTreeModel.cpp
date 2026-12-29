@@ -1451,6 +1451,17 @@ void ChannelTreeModel::deleteChannel(const Discord::ChannelDelete &event, Snowfl
     if (!parent)
         return;
 
+    // the channels of a category stay
+    while (channelNode->type == ChannelNode::Type::Category && !channelNode->children.empty()) {
+        const int to = static_cast<int>(parent->children.size());
+        beginMoveRows(indexForNode(channelNode), 0, 0, indexForNode(parent), to);
+        std::unique_ptr<ChannelNode> kept = std::move(channelNode->children.front());
+        channelNode->children.erase(channelNode->children.begin());
+        kept->parentId = Core::Snowflake();
+        parent->addChild(std::move(kept));
+        endMoveRows();
+    }
+
     if (!removeChildRow(parent, channelNode))
         return;
 

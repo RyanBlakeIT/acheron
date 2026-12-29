@@ -160,6 +160,34 @@ struct RoleEdit : Core::JsonUtils::JsonObject
     }
 };
 
+// what's left out stays as it is
+struct ChannelEdit : Core::JsonUtils::JsonObject
+{
+    Field<ChannelType, true> type; // only for a new one
+    Field<QString, true> name;
+    Field<QString, true> topic;
+    Field<int, true> rateLimitPerUser;
+    Field<int, true> userLimit;
+    Field<Core::Snowflake, true> parentId;
+
+    [[nodiscard]] bool isEmpty() const
+    {
+        return !type.hasValue() && !name.hasValue() && !topic.hasValue() && !rateLimitPerUser.hasValue() && !userLimit.hasValue() && !parentId.hasValue();
+    }
+
+    Core::OrderedJson toJson() const
+    {
+        Core::OrderedJson obj;
+        insert(obj, "type", type);
+        insert(obj, "name", name);
+        insert(obj, "topic", topic);
+        insert(obj, "rate_limit_per_user", rateLimitPerUser);
+        insert(obj, "user_limit", userLimit);
+        insert(obj, "parent_id", parentId);
+        return obj;
+    }
+};
+
 struct MemberSearchQuery
 {
     enum class Sort {

@@ -1445,6 +1445,10 @@ void MainWindow::setupUi()
     connect(serverRail, &ServerRailView::leaveGuildRequested, this, &MainWindow::confirmAndLeaveGuild);
     serverRail->setGuildSettingsProvider(std::bind_front(&MainWindow::guildSettingsSections, this));
     connect(serverRail, &ServerRailView::guildSettingsRequested, this, &MainWindow::openGuildSettings);
+    const auto addServerActions = [this](QMenu *menu, Snowflake accountId, Snowflake guildId) {
+        ChannelManagement::addServerActions(menu, this, session->client(accountId), guildId);
+    };
+    serverRail->setManagementActions(addServerActions);
 
     guildHeaderLabel = new QLabel(this);
     guildHeaderLabel->setContentsMargins(12, 8, 12, 8);
@@ -2004,6 +2008,10 @@ void MainWindow::setupUi()
     connect(channelTree, &ChannelTreeView::leaveGuildRequested, this, &MainWindow::confirmAndLeaveGuild);
     channelTree->setGuildSettingsProvider(std::bind_front(&MainWindow::guildSettingsSections, this));
     connect(channelTree, &ChannelTreeView::guildSettingsRequested, this, &MainWindow::openGuildSettings);
+    channelTree->setManagementActions(addServerActions, [this](QMenu *menu, Snowflake accountId, Snowflake channelId) {
+        const ChannelNode *node = channelTreeModel->findChannelTreeNode(channelId);
+        ChannelManagement::addChannelActions(menu, this, session->client(accountId), channelId, node ? node->userLimit : 0);
+    });
 
 #ifndef ACHERON_NO_VOICE
     connect(channelTree, &ChannelTreeView::joinVoiceChannelRequested, this,

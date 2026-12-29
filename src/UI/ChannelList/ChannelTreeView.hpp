@@ -6,6 +6,7 @@
 #include <QTimer>
 
 #include "Core/Snowflake.hpp"
+#include "UI/GuildSettings/ChannelManagement.hpp"
 #include "UI/GuildSettings/GuildSettingsSection.hpp"
 
 namespace Acheron {
@@ -25,6 +26,7 @@ public:
     void setAccountVoiceChannel(Core::Snowflake accountId, Core::Snowflake channelId);
     [[nodiscard]] bool isAccountInVoice(Core::Snowflake accountId) const;
     void setGuildSettingsProvider(GuildSettingsAccess::SectionsProvider provider);
+    void setManagementActions(ChannelManagement::ServerActions ofServer, ChannelManagement::ChannelActions ofChannel);
     void setMentionJumpEnabled(bool enabled);
 
 signals:
@@ -69,6 +71,8 @@ private:
     QPersistentModelIndex pendingLiveHover;
     QPersistentModelIndex shownLiveHover;
     GuildSettingsAccess::SectionsProvider guildSettingsProvider;
+    ChannelManagement::ServerActions addServerActions;
+    ChannelManagement::ChannelActions addChannelActions;
 };
 
 } // namespace UI
