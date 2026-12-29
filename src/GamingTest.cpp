@@ -17,6 +17,14 @@
 #include "UI/Chat/ChatView.hpp"
 #include "UI/Chat/ChatLayout.hpp"
 #include <QtSql>
+#include <QCheckBox>
+#include <QMenu>
+#ifdef ACHERON_HAVE_VIDEO
+#include "UI/Call/CallView.hpp"
+#include "UI/Call/CallParticipantList.hpp"
+#include "UI/Video/VideoSurface.hpp"
+#endif
+#include "Core/Audio/VoiceManager.hpp"
 #include "UI/Chat/ChatModel.hpp"
 #define NOMINMAX
 #include <windows.h>
@@ -61,6 +69,18 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  Q_UNUSED(state); Q_UNUSED(message); Q_UNUSED(splitter); Q_UNUSED(members); Q_UNUSED(vbar); Q_UNUSED(chat); Q_UNUSED(mode);
  w.resize(1000, 640); w.move(40, 40); wait(500);
  auto db = [&](const QString &n) { for (const QString &c : QSqlDatabase::connectionNames()) { if (c == "Acheron_VoiceHistory") continue; QSqlDatabase d = QSqlDatabase::database(c, false); QSqlQuery q(d); QString rows = "-", ok; if (q.exec("SELECT COUNT(*) FROM messages") && q.next()) rows = q.value(0).toString(); if (q.exec("PRAGMA integrity_check") && q.next()) ok = q.value(0).toString(); say(n + ": " + QFileInfo(d.databaseName()).fileName() + " messages=" + rows + " " + ok); } };
+#ifdef ACHERON_HAVE_VIDEO
+ auto live = [&](int uid, const char *sess, bool streaming, bool own = false) { Q_UNUSED(own); emit gw->gatewayVoiceStateUpdate(Discord::VoiceState::fromJson({{"guild_id","100"},{"channel_id","112"},{"user_id",QString::number(uid)},{"session_id",sess},{"deaf",false},{"mute",false},{"self_deaf",false},{"self_mute",false},{"self_video",false},{"self_stream",streaming},{"suppress",false}})); };
+ Q_UNUSED(db); inst->joinVoice(100, 112); wait(100); live(1000, "sess", false); wait(200); emit inst->voice()->voiceConnected(); wait(500);
+ auto call = [&](const QString &n) { auto *v = w.findChild<UI::CallView *>(); if (!v) { say("[" + n + "] no call view, in voice=" + QString::number(inst->isInVoice())); return; } auto *l = v->findChild<UI::CallParticipantList *>(); QWidget *stage = nullptr; for (QObject *c : v->children()) if (auto *x = qobject_cast<QWidget *>(c); x && x->metaObject()->className() == QByteArray("QWidget")) stage = x;
+  QStringList buttons; for (auto *b : v->findChildren<QAbstractButton *>()) if (b->isVisible() && !b->text().isEmpty()) buttons << b->text();
+  say(QString("[%1] compact=%2 view=%3x%4 stage=%5 %6x%7 list=%8 %9 wide tiles=%10 buttons: %11").arg(n).arg(v->isCompact()).arg(v->width()).arg(v->height()).arg(stage && stage->isVisible()).arg(stage ? stage->width() : 0).arg(stage ? stage->height() : 0).arg(l->isVisible()).arg(l->width()).arg(stage ? stage->findChildren<UI::VideoSurface *>().size() : -1).arg(buttons.join(", "))); w.grab().save("shot_" + n + ".png"); };
+ auto pop = [&] { for (QWidget *x : QApplication::allWidgets()) if (auto *f = qobject_cast<UI::VideoSurface *>(x)) { emit f->customContextMenuRequested({5, 5}); wait(100); for (QMenu *m : w.findChildren<QMenu *>()) for (QAction *a : m->actions()) if (a->text() == "Pop Out") { a->trigger(); m->close(); wait(600); return; } } say("nothing to pop out"); };
+ auto check = [&](bool on) { for (auto *b : w.findChildren<QCheckBox *>()) if (b->text().startsWith("Show Non-Video")) b->setChecked(on); wait(400); };
+ call("1-nobody"); live(2, "a", true); wait(500); call("2-live-with-everyone"); check(false); call("3-live-only"); pop(); call("4-popped-out"); check(true); call("5-everyone-again"); check(false); call("6-live-only-again");
+ for (QWidget *x : QApplication::topLevelWidgets()) if (x != &w && x->isVisible() && x->findChild<UI::VideoSurface *>()) x->close(); wait(600); call("7-window-closed"); pop(); live(2, "a", false); wait(500); call("8-stopped"); live(2, "a", true); wait(500); call("9-live-again");
+ say("done"); return;
+#endif
  const int copy = qEnvironmentVariableIntValue("COPY"); for (int i = 0; i < 100 * copy; i++) message(9000 * copy + i); wait(500); db("filled"); say(QString("tray '%1'").arg(w.findChild<QSystemTrayIcon *>() ? w.findChild<QSystemTrayIcon *>()->toolTip() : "none"));
  wait(20000); for (int i = 0; i < 10; i++) message(9000 * copy + 500 + i); wait(500); db("after 20 s"); say("done"); return;
  const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate), old = QDateTime::currentDateTimeUtc().addDays(-9).toString(Qt::ISODate);

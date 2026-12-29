@@ -158,22 +158,9 @@ jobs:
         shell: pwsh
         run: |
           cd acheron-windows-MinSizeRel
-          $env:COPY = "1"; $a = Start-Process ./acheron.exe -ArgumentList '--t' -PassThru
-          Start-Sleep 10
-          $env:COPY = "9"; $x = Start-Process ./acheron.exe -ArgumentList '--t' -PassThru
-          Start-Sleep 5
-          "off: second copy exited=$($x.HasExited)"
-          $a.WaitForExit(90000); Get-Content log1.txt
-          reg query HKCU\Software\ouwou\Acheron\general
-          reg add HKCU\Software\ouwou\Acheron\general /v allow_multiple_instances /t REG_SZ /d true /f
-          "--- on"
-          $env:COPY = "1"; $a = Start-Process ./acheron.exe -ArgumentList '--t' -PassThru
-          Start-Sleep 9
-          $env:COPY = "2"; $b = Start-Process ./acheron.exe -ArgumentList '--t' -PassThru
-          Start-Sleep 5
-          "on: first exited=$($a.HasExited) second exited=$($b.HasExited)"
-          $a.WaitForExit(90000); $b.WaitForExit(90000); "exit $($a.ExitCode) $($b.ExitCode)"
-          "first:"; Get-Content log1.txt; "second:"; Get-Content log2.txt
+          $p = Start-Process ./acheron.exe -ArgumentList '--gaming-test' -PassThru
+          if (-not $p.WaitForExit(120000)) { "hung"; $p.Kill() }
+          "exit $($p.ExitCode)"; Get-Content log.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: shots, path: 'acheron-windows-MinSizeRel/shot_*.png' }
