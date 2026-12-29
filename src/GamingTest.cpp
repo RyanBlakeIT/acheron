@@ -17,6 +17,8 @@
 #include "UI/Chat/ChatView.hpp"
 #include "UI/Chat/ChatLayout.hpp"
 #include <QtSql>
+#include <QMenuBar>
+#include <QScreen>
 #include <QCheckBox>
 #include <QMenu>
 #ifdef ACHERON_HAVE_VIDEO
@@ -69,6 +71,23 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  Q_UNUSED(state); Q_UNUSED(message); Q_UNUSED(splitter); Q_UNUSED(members); Q_UNUSED(vbar); Q_UNUSED(chat); Q_UNUSED(mode);
  w.resize(1000, 640); w.move(40, 40); wait(500);
  auto db = [&](const QString &n) { for (const QString &c : QSqlDatabase::connectionNames()) { if (c == "Acheron_VoiceHistory") continue; QSqlDatabase d = QSqlDatabase::database(c, false); QSqlQuery q(d); QString rows = "-", ok; if (q.exec("SELECT COUNT(*) FROM messages") && q.next()) rows = q.value(0).toString(); if (q.exec("PRAGMA integrity_check") && q.next()) ok = q.value(0).toString(); say(n + ": " + QFileInfo(d.databaseName()).fileName() + " messages=" + rows + " " + ok); } };
+ Q_UNUSED(db);
+ inst->joinVoice(100, 112); wait(100); emit gw->gatewayVoiceStateUpdate(Discord::VoiceState::fromJson({{"guild_id","100"},{"channel_id","112"},{"user_id","1000"},{"session_id","sess"},{"deaf",false},{"mute",false},{"self_deaf",false},{"self_mute",false},{"self_video",false},{"suppress",false}})); wait(200);
+ int shot = 0;
+ auto look = [&](const QString &n) { wait(500); HWND h = (HWND)w.winId(); RECT wr{}, cr{}; GetWindowRect(h, &wr); GetClientRect(h, &cr); POINT o{0, 0}; ClientToScreen(h, &o); const qreal r = w.devicePixelRatio(); const QPoint q = w.mapToGlobal(QPoint(0, 0)); auto *mb = w.menuBar(); const QRect a = w.screen()->availableGeometry();
+  const bool bad = qAbs(q.y() * r - o.y) > 1 || qAbs(q.x() * r - o.x) > 1 || qAbs(w.width() * r - cr.right) > 1 || qAbs(w.height() * r - cr.bottom) > 1 || w.frameGeometry().top() < a.top();
+  say(QString("%1[%2] state=%3 dpr=%4 screen=%5x%6 qt=%7,%8 %9x%10").arg(bad ? "BAD " : "").arg(n).arg(int(w.windowState())).arg(r).arg(a.width()).arg(a.height()).arg(q.x()).arg(q.y()).arg(w.width()).arg(w.height()) + QString(" native client=%1,%2 %3x%4 window=%5,%6-%7,%8 frame top=%9 menubar=%10,%11 %12x%13 hint=%14 zoomed=%15").arg(o.x).arg(o.y).arg(cr.right).arg(cr.bottom).arg(wr.left).arg(wr.top).arg(wr.right).arg(wr.bottom).arg(w.frameGeometry().top()).arg(mb->x()).arg(mb->y()).arg(mb->width()).arg(mb->height()).arg(mb->sizeHint().height()).arg(IsZoomed(h)));
+  w.screen()->grabWindow(0).save(QString("shot_%1-%2.png").arg(++shot, 2, 10, QChar('0')).arg(n)); };
+ auto display = [&](int x, int y) { DEVMODEW d{}; d.dmSize = sizeof d; d.dmPelsWidth = x; d.dmPelsHeight = y; d.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT; say(QString("display %1x%2: %3").arg(x).arg(y).arg(ChangeDisplaySettingsW(&d, 0))); wait(1500); };
+ auto forget = [] { QSettings().remove("layout/gamingGeometry"); };
+ { DEVMODEW d{}; d.dmSize = sizeof d; QStringList m; for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &d); i++) m << QString("%1x%2").arg(d.dmPelsWidth).arg(d.dmPelsHeight); m.removeDuplicates(); say("modes: " + m.join(" ")); }
+ forget(); look("normal"); mode->setOn(true); look("gaming-first"); mode->setOn(false); look("back"); mode->setOn(true); look("gaming-again"); mode->setOn(false);
+ forget(); w.showMaximized(); look("max"); mode->setOn(true); look("gaming-from-max-first"); mode->setOn(false); look("max-back"); mode->setOn(true); look("gaming-from-max-again"); mode->setOn(false); look("max-back2");
+ mode->setOn(true); w.move(300, 0); look("gaming-at-top"); mode->setOn(false); mode->setOn(true); look("gaming-at-top-again"); w.showMaximized(); look("gaming-maximized"); mode->setOn(false); look("max-back3"); mode->setOn(true); look("gaming-was-maximized"); w.showNormal(); look("gaming-normal"); mode->setOn(false);
+ w.showNormal(); wait(300); mode->setOn(true); w.move(500, 260); w.resize(260, 480); look("gaming-low"); mode->setOn(false); look("normal-before-display");
+ display(1280, 720); look("small-normal"); mode->setOn(true); look("small-gaming"); mode->setOn(false); look("small-back"); w.showMaximized(); look("small-max"); mode->setOn(true); look("small-gaming-from-max");
+ display(1920, 1080); look("large-gaming"); display(800, 600); look("smallest-gaming"); mode->setOn(false); look("smallest-back"); mode->setOn(true); look("smallest-gaming-again"); display(1024, 768); look("end");
+ say("done"); return;
 #ifdef ACHERON_HAVE_VIDEO
  auto live = [&](int uid, const char *sess, bool streaming, bool own = false) { Q_UNUSED(own); emit gw->gatewayVoiceStateUpdate(Discord::VoiceState::fromJson({{"guild_id","100"},{"channel_id","112"},{"user_id",QString::number(uid)},{"session_id",sess},{"deaf",false},{"mute",false},{"self_deaf",false},{"self_mute",false},{"self_video",false},{"self_stream",streaming},{"suppress",false}})); };
  Q_UNUSED(db); inst->joinVoice(100, 112); wait(100); live(1000, "sess", false); wait(200); emit inst->voice()->voiceConnected(); wait(500);
