@@ -250,10 +250,11 @@ public:
     void modifyGuild(Snowflake guildId, const GuildEdit &edit, const QMap<QString, QByteArray> &originalMd5s, ActionCallback callback);
     void deleteGuild(Snowflake guildId, ActionCallback callback);
 
-    // friend requests: accepting an incoming one makes you friends; removing ignores an incoming
-    // request, cancels an outgoing one, or unfriends
-    // without confirmedStranger it fails with StrangerNotConfirmed for someone you have nothing in common with
-    void acceptFriendRequest(Snowflake userId, bool confirmedStranger, ActionCallback callback);
+    // removing ignores an incoming friend request, cancels an outgoing one, or unfriends.
+    // location is where in the client it's done, as the official one names it
+    // adds or accepts. Without confirmedStranger, accepting someone you have nothing in common with fails with StrangerNotConfirmed
+    void addFriend(Snowflake userId, const QString &location, bool confirmedStranger, ActionCallback callback);
+    void sendFriendRequest(const QString &username, ActionCallback callback);
     void removeRelationship(Snowflake userId, ActionCallback callback);
     // DMs from people you don't share a friendship with can arrive as message requests
     void acceptMessageRequest(Snowflake channelId, ActionCallback callback);

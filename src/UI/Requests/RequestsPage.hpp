@@ -8,6 +8,7 @@
 #include "Core/Snowflake.hpp"
 
 class QLabel;
+class QLineEdit;
 class QVBoxLayout;
 
 namespace Acheron {
@@ -17,7 +18,7 @@ class ClientInstance;
 
 namespace UI {
 
-// Pending friend requests and message requests for one account, shown in the chat area when the
+// Adding friends, and the pending friend requests and message requests of one account, shown in the chat area when the
 // Requests row under Direct Messages is selected. Rows are rebuilt from the account's state only
 // while the page is visible; nothing is cached here.
 class RequestsPage : public QWidget
@@ -36,16 +37,16 @@ protected:
 
 private:
     void rebuild();
+    void sendFriendRequest();
     void addSection(const QString &title);
     void addRow(const QString &name, const QString &detail, const QList<QPair<QString, std::function<void()>>> &actions);
-    void acceptFriendRequest(Core::Snowflake userId, bool confirmedStranger);
-    void confirmStranger(Core::Snowflake userId);
     void runAction(const QString &what, const std::function<void(std::function<void(bool, const QString &)>)> &call);
 
     QPointer<Core::ClientInstance> instance;
     QList<QMetaObject::Connection> connections;
     QVBoxLayout *rows = nullptr;
     QLabel *status = nullptr;
+    QLineEdit *username = nullptr;
 };
 
 } // namespace UI

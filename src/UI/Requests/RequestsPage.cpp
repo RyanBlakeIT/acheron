@@ -2,6 +2,7 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -9,9 +10,8 @@
 #include "Core/ClientInstance.hpp"
 #include "Core/RelationshipManager.hpp"
 #include "Core/UserManager.hpp"
-#include "Discord/ApiError.hpp"
 #include "Discord/Client.hpp"
-#include "UI/Dialogs/ConfirmPopup.hpp"
+#include "UI/FriendActions.hpp"
 
 namespace Acheron {
 namespace UI {
@@ -28,6 +28,20 @@ RequestsPage::RequestsPage(QWidget *parent)
     titleFont.setPointSizeF(titleFont.pointSizeF() * 1.3);
     title->setFont(titleFont);
     layout->addWidget(title);
+
+    auto *addFriend = new QHBoxLayout;
+    username = new QLineEdit(this);
+    username->setPlaceholderText(tr("Add a friend by their username"));
+    username->setMaximumWidth(400);
+    addFriend->addWidget(username, 1);
+    auto *send = new QPushButton(tr("Send Friend Request"), this);
+    send->setEnabled(false);
+    connect(username, &QLineEdit::textChanged, send, [send](const QString &text) { send->setEnabled(!text.trimmed().isEmpty()); });
+    connect(username, &QLineEdit::returnPressed, send, &QPushButton::click);
+    connect(send, &QPushButton::clicked, this, &RequestsPage::sendFriendRequest);
+    addFriend->addWidget(send);
+    addFriend->addStretch(1);
+    layout->addLayout(addFriend);
 
     status = new QLabel(this);
     status->setWordWrap(true);
@@ -54,6 +68,8 @@ void RequestsPage::setInstance(Core::ClientInstance *newInstance)
     for (const auto &c : connections)
         disconnect(c);
     connections.clear();
+    if (instance != newInstance)
+        username->clear();
     instance = newInstance;
     status->hide();
     if (instance) {
@@ -101,7 +117,11 @@ void RequestsPage::rebuild()
             const QString detail = rel.isSpamRequest.valueOr(false) ? tr("Possible spam") : QString();
             QList<QPair<QString, std::function<void()>>> actions;
             if (isIncoming) {
-                actions.append({ tr("Accept"), [this, userId] { acceptFriendRequest(userId, false); } });
+                actions.append({ tr("Accept"), [this, userId] {
+                                    runAction(tr("accept the friend request"), [this, userId](auto done) {
+                                        FriendActions::add(this, instance, userId, QStringLiteral("Friends"), [done](const QString &error) { done(false, error); });
+                                    });
+                                } });
             }
             actions.append({ isIncoming ? tr("Ignore") : tr("Cancel"), [this, client, userId] {
                                 runAction(tr("remove the friend request"), [client, userId](auto done) {
@@ -158,6 +178,27 @@ void RequestsPage::rebuild()
 }
 
 
+void RequestsPage::sendFriendRequest()
+{
+    QString name = username->text().trimmed();
+    if (name.startsWith(QLatin1Char('@')))
+        name.remove(0, 1);
+    if (!instance || name.isEmpty())
+        return;
+
+    status->hide();
+    QPointer<RequestsPage> self(this);
+    instance->discord()->sendFriendRequest(name, [self, name](const Core::Result<void> &result) {
+        if (!self)
+            return;
+        if (result.success())
+            self->username->clear();
+        self->status->setTextFormat(Qt::PlainText);
+        self->status->setText(result.success() ? tr("Sent a friend request to %1.").arg(name) : tr("Couldn't send a friend request to %1: %2").arg(name, result.error));
+        self->status->show();
+    });
+}
+
 void RequestsPage::addSection(const QString &title)
 {
     auto *label = new QLabel(title.toUpper());
@@ -208,32 +249,6 @@ void RequestsPage::addRow(const QString &name, const QString &detail, const QLis
         layout->addWidget(button, 0, Qt::AlignVCenter);
     }
     rows->addWidget(row);
-}
-
-void RequestsPage::acceptFriendRequest(Core::Snowflake userId, bool confirmedStranger)
-{
-    if (!instance)
-        return;
-    runAction(tr("accept the friend request"), [this, userId, confirmedStranger](auto done) {
-        instance->discord()->acceptFriendRequest(userId, confirmedStranger, [self = QPointer<RequestsPage>(this), userId, confirmedStranger, done](const Core::Result<void> &result) {
-            if (!self || confirmedStranger || result.code != Discord::ApiError::StrangerNotConfirmed) {
-                done(result.success(), result.error);
-                return;
-            }
-            self->confirmStranger(userId);
-        });
-    });
-}
-
-void RequestsPage::confirmStranger(Core::Snowflake userId)
-{
-    if (!instance)
-        return;
-    const QString name = instance->users()->getDisplayName(userId).toHtmlEscaped();
-    auto *popup = new ConfirmPopup(tr("Accept Friend Request"), tr("You and <b>%1</b> have no friends or small servers in common. Only accept if you know them.").arg(name), tr("Accept"), this);
-    popup->setAttribute(Qt::WA_DeleteOnClose);
-    connect(popup, &QDialog::accepted, this, [this, userId] { acceptFriendRequest(userId, true); });
-    popup->open();
 }
 
 void RequestsPage::runAction(const QString &what, const std::function<void(std::function<void(bool, const QString &)>)> &call)
