@@ -28,6 +28,7 @@
 #include "Forum/ForumBrowser.hpp"
 #include "Forum/ForumPostModel.hpp"
 #include "Forum/NewPostDialog.hpp"
+#include "Forum/PostTagsPopup.hpp"
 #include "ThreadBrowser/ThreadBrowserPopup.hpp"
 #include "PinnedMessages/PinnedMessagesPopup.hpp"
 #include "Search/MessageSearchPopup.hpp"
@@ -1222,6 +1223,8 @@ void MainWindow::setupPermanentConnections(Core::ClientInstance *instance)
                 if (!update.channel.hasValue())
                     return;
                 const auto &ch = update.channel.get();
+                if (instance == currentInstance && ch.id.hasValue() && ch.id.get() == currentForumId)
+                    forumModel->refreshTags();
                 if (!ch.id.hasValue() || ch.id.get() != chatModel->getActiveChannelId())
                     return;
                 if (instance != currentInstance)
@@ -1808,6 +1811,15 @@ void MainWindow::setupUi()
 
     connect(forumBrowser, &ForumBrowser::postActivated, this, &MainWindow::openForumPost);
     connect(forumBrowser, &ForumBrowser::newPostRequested, this, &MainWindow::onNewPostRequested);
+    connect(forumBrowser, &ForumBrowser::postMenuRequested, this, [this](Snowflake threadId, const QPoint &globalPos) {
+        QMenu menu(this);
+        PostTagsPopup::addMenuAction(&menu, this, currentInstance, threadId);
+        menu.addSeparator();
+        connect(menu.addAction(tr("Copy Channel ID")), &QAction::triggered, this, [threadId] {
+            QGuiApplication::clipboard()->setText(QString::number(quint64(threadId)));
+        });
+        menu.exec(globalPos);
+    });
     connect(forumBrowser, &ForumBrowser::sortModeChanged, this, [this](int mode) {
         if (currentInstance && currentForumId.isValid())
             currentInstance->forums()->setSortMode(currentForumId, static_cast<Core::ForumSortMode>(mode));
@@ -2288,7 +2300,10 @@ void MainWindow::setupUi()
     connect(channelTree, &ChannelTreeView::guildSettingsRequested, this, &MainWindow::openGuildSettings);
     channelTree->setManagementActions(addServerActions, [this](QMenu *menu, Snowflake accountId, Snowflake channelId) {
         const ChannelNode *node = channelTreeModel->findChannelTreeNode(channelId);
-        ChannelManagement::addChannelActions(menu, this, session->client(accountId), channelId, node ? node->userLimit : 0);
+        if (node && node->type == ChannelNode::Type::Thread)
+            PostTagsPopup::addMenuAction(menu, this, session->client(accountId), channelId);
+        else
+            ChannelManagement::addChannelActions(menu, this, session->client(accountId), channelId, node ? node->userLimit : 0);
     });
 
 #ifndef ACHERON_NO_VOICE
