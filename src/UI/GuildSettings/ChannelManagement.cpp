@@ -17,6 +17,7 @@
 #include "UI/Dialogs/BasePopup.hpp"
 #include "UI/Dialogs/ConfirmPopup.hpp"
 
+#include "ChannelPermissionsPopup.hpp"
 #include "GuildSettingsPage.hpp"
 
 namespace Acheron {
@@ -96,7 +97,7 @@ public:
         nameEdit->setMaxLength(NameMaxLength);
         nameEdit->setMinimumWidth(FieldWidth);
 
-        auto *buttons = new QDialogButtonBox(getContainer());
+        buttons = new QDialogButtonBox(getContainer());
         buttons->addButton(QDialogButtonBox::Cancel);
         QPushButton *confirm = buttons->addButton(confirmLabel, QDialogButtonBox::AcceptRole);
         confirm->setDefault(true);
@@ -121,7 +122,15 @@ public:
         return field;
     }
 
+    QPushButton *addButton(const QString &text)
+    {
+        QPushButton *button = buttons->addButton(text, QDialogButtonBox::ActionRole);
+        button->setAutoDefault(false);
+        return button;
+    }
+
 private:
+    QDialogButtonBox *buttons;
     QFormLayout *form;
     QLineEdit *nameEdit;
 };
@@ -173,6 +182,13 @@ void createCategory(QWidget *parent, Core::ClientInstance *instance, Core::Snowf
     popup->open();
 }
 
+void editPermissions(QWidget *parent, Core::ClientInstance *instance, Core::Snowflake channelId)
+{
+    const auto channel = instance->getChannel(channelId);
+    if (channel && ChannelPermissionsPopup::canOpen(instance, channelId))
+        (new ChannelPermissionsPopup(instance, *channel, parent))->open();
+}
+
 void editChannel(QWidget *parent, Core::ClientInstance *instance, const Discord::Channel &channel, int userLimit)
 {
     const ChannelType type = channel.type.get();
@@ -217,6 +233,9 @@ void editChannel(QWidget *parent, Core::ClientInstance *instance, const Discord:
         userLimitSpin->setSpecialValueText(tr("No limit"));
         userLimitSpin->setValue(userLimit);
     }
+
+    if (ChannelPermissionsPopup::canOpen(instance, channelId))
+        QObject::connect(popup->addButton(tr("Permissions...")), &QPushButton::clicked, instance, [=] { editPermissions(popup, instance, channelId); });
 
     QObject::connect(popup, &QDialog::accepted, instance, [=] {
         // only what was changed, someone else may have changed the rest
@@ -277,6 +296,8 @@ void addChannelActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance 
     if (category)
         QObject::connect(menu->addAction(tr("Create Channel")), &QAction::triggered, instance, [=] { createChannel(dialogParent, instance, guildId, channelId); });
     QObject::connect(menu->addAction(category ? tr("Edit Category") : tr("Edit Channel")), &QAction::triggered, instance, [=] { editChannel(dialogParent, instance, *channel, userLimit); });
+    if (ChannelPermissionsPopup::canOpen(instance, channelId))
+        QObject::connect(menu->addAction(tr("Edit Permissions")), &QAction::triggered, instance, [=] { editPermissions(dialogParent, instance, channelId); });
     QObject::connect(menu->addAction(category ? tr("Delete Category") : tr("Delete Channel")), &QAction::triggered, instance, [=] { deleteChannel(dialogParent, instance, *channel); });
 }
 
