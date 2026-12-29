@@ -11,6 +11,7 @@
 #include "Core/RelationshipManager.hpp"
 #include "Core/UserManager.hpp"
 #include "Discord/Client.hpp"
+#include "UI/FriendActions.hpp"
 
 namespace Acheron {
 namespace UI {
@@ -116,9 +117,9 @@ void RequestsPage::rebuild()
             const QString detail = rel.isSpamRequest.valueOr(false) ? tr("Possible spam") : QString();
             QList<QPair<QString, std::function<void()>>> actions;
             if (isIncoming) {
-                actions.append({ tr("Accept"), [this, client, userId] {
-                                    runAction(tr("accept the friend request"), [client, userId](auto done) {
-                                        client->addFriend(userId, QStringLiteral("Friends"), [done](const auto &r) { done(r.success(), r.error); });
+                actions.append({ tr("Accept"), [this, userId] {
+                                    runAction(tr("accept the friend request"), [this, userId](auto done) {
+                                        FriendActions::add(this, instance, userId, QStringLiteral("Friends"), [done](const QString &error) { done(false, error); });
                                     });
                                 } });
             }

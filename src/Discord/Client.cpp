@@ -1401,11 +1401,12 @@ void Client::reopenThread(Snowflake threadId, ThreadReopenCallback callback)
     });
 }
 
-void Client::addFriend(Snowflake userId, const QString &location, ActionCallback callback)
+void Client::addFriend(Snowflake userId, const QString &location, bool confirmedStranger, ActionCallback callback)
 {
+    const QByteArray body = confirmedStranger ? R"({"confirm_stranger_request":true})" : "{}";
     RequestOptions options;
     options.context = ContextProperties::location(location);
-    httpClient->send(HttpClient::Method::PUT, "/users/@me/relationships/" + QString::number(userId), "{}", options,
+    httpClient->send(HttpClient::Method::PUT, "/users/@me/relationships/" + QString::number(userId), body, options,
                      actionHandler("Adding a friend", std::move(callback)));
 }
 

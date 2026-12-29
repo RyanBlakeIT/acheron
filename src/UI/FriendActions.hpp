@@ -32,6 +32,8 @@ public:
     // to add or accept them, cancel the request or remove them. location is where in the client it's chosen,
     // as the official client names it
     [[nodiscard]] static QList<Action> forUser(QWidget *parent, Core::ClientInstance *instance, Core::Snowflake userId, const QString &location);
+    // failed isn't called for a stranger that the user then doesn't want to accept
+    static void add(QWidget *parent, Core::ClientInstance *instance, Core::Snowflake userId, const QString &location, const std::function<void(const QString &error)> &failed, bool confirmedStranger = false);
     static void addUserActions(QMenu *menu, QWidget *parent, Core::ClientInstance *instance, Core::Snowflake userId);
 };
 
