@@ -52,7 +52,8 @@ void ServerHeader::paintEvent(QPaintEvent *event)
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(QPen(color, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         const QPointF tip(textRect.right() - ArrowSize / 2.0, height() / 2.0 + ArrowSize / 4.0);
-        painter.drawPolyline(QPolygonF{ tip + QPointF(-ArrowSize / 2.0, -ArrowSize / 2.0), tip, tip + QPointF(ArrowSize / 2.0, -ArrowSize / 2.0) });
+        const QPointF arrow[] = { tip + QPointF(-ArrowSize / 2.0, -ArrowSize / 2.0), tip, tip + QPointF(ArrowSize / 2.0, -ArrowSize / 2.0) };
+        painter.drawPolyline(arrow, 3);
         textRect.adjust(0, 0, -(ArrowSize + HorizontalMargin), 0);
     }
     painter.setPen(color);

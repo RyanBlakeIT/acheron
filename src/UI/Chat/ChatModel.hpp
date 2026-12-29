@@ -268,8 +268,12 @@ public:
         // the first message after the last one read when the channel was opened
         UnreadMarkerRole,
         MessageFlagsRole,
+        CanGreetRole,
     };
 
+    // whether join messages have the button to wave at who joined
+    void setCanGreet(bool canGreet);
+    void setGreeted(Core::Snowflake messageId, bool greeted);
     void setAccount(Snowflake accountId);
     [[nodiscard]] Snowflake getAccountId() const { return currentAccountId; }
 
@@ -368,6 +372,10 @@ private:
 
     Core::ImageManager *imageManager;
     QVector<Discord::Message> messages;
+    [[nodiscard]] bool isGreetable(const Discord::Message &message) const;
+    void refreshGreeting(int row);
+    bool canGreet = false;
+    QSet<Core::Snowflake> greetedMessages;
     mutable QHash<Snowflake, QSize> sizeCache;
     mutable QHash<Snowflake, QList<EmbedData>> embedCache;
     mutable QHash<Snowflake, ForwardOriginData> forwardOriginCache;
