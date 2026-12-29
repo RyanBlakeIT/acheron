@@ -60,9 +60,10 @@ signals:
 
     void ready(const Discord::Ready &ready);
 
-private:
+public:
     void startInstance(const AccountInfo &acc);
 
+private:
     static constexpr int IdlePollMs = 10 * 1000;
 
     ImageManager *imageManager;

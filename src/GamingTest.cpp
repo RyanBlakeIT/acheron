@@ -1,0 +1,76 @@
+#include <QtWidgets>
+#include <QTcpServer>
+#include <QTcpSocket>
+#include "Core/Session.hpp"
+#include "Core/Gaming/GamingMode.hpp"
+#include "Core/MessageManager.hpp"
+#include "Discord/Client.hpp"
+#include "Discord/Gateway.hpp"
+#include "Storage/AccountRepository.hpp"
+#include "UI/MainWindow.hpp"
+#include "UI/ChannelList/ChannelTreeView.hpp"
+#include "UI/ChannelList/ChannelTreeModel.hpp"
+#include "UI/ChannelList/ServerRailView.hpp"
+#include "UI/MemberList/MemberListView.hpp"
+#include "UI/VoiceStatusBar.hpp"
+#include "UI/ChannelList/ServerHeader.hpp"
+#include "UI/Chat/ChatModel.hpp"
+#define NOMINMAX
+#include <windows.h>
+#include <psapi.h>
+using namespace Acheron;
+using namespace Acheron::Core;
+static QFile logFile("log.txt");
+static void say(const QString &t) { logFile.write(t.toUtf8() + "\n"); logFile.flush(); }
+static void wait(int ms) { QEventLoop l; QTimer::singleShot(ms, &l, &QEventLoop::quit); l.exec(); }
+static QByteArray restMessages() { QJsonArray a; for (int i = 30; i > 0; i--) a.append(QJsonObject{{"id",QString::number(6000000000000ll + i)},{"channel_id","111"},{"author",QJsonObject{{"id","2"},{"username","Ann"},{"global_name","Ann"},{"avatar",QJsonValue::Null}}},{"content",QString("From the server %1").arg(i)},{"timestamp","2026-12-28T01:00:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"pinned",false},{"tts",false}}); return QJsonDocument(a).toJson(QJsonDocument::Compact); }
+static void serve() { auto *srv = new QTcpServer(qApp); srv->listen(QHostAddress::LocalHost, 18080); QObject::connect(srv, &QTcpServer::newConnection, [srv] { while (auto *c = srv->nextPendingConnection()) QObject::connect(c, &QTcpSocket::readyRead, c, [c] { QByteArray q = c->readAll(); QByteArray first = q.left(q.indexOf('\r')); if (!first.startsWith("GET")) say("   http " + first.left(90) + "  " + q.mid(q.indexOf("\r\n\r\n") + 4)); bool m = first.contains("/channels/111/messages"); QByteArray body = m ? restMessages() : QByteArray("{}"); c->write("HTTP/1.1 " + QByteArray(m ? "200 OK" : "404 Not Found") + "\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body); c->disconnectFromHost(); }); }); }
+static AccountInfo acc() { AccountInfo a; a.id = 1000; a.username = "me"; a.displayName = "Me"; a.token = "x"; a.gatewayUrl = "wss://127.0.0.1:1/"; a.restUrl = "http://127.0.0.1:18080"; a.cdnUrl = "http://127.0.0.1:1"; return a; }
+void gamingTestPrepare() { logFile.open(QIODevice::WriteOnly); Storage::AccountRepository().saveAccount(acc());
+ QSettings s; s.setValue("general/close_to_tray", true); }
+static QJsonObject ch(int id, int type, const char *name, int parent = 0) { QJsonObject o{{"id",QString::number(id)},{"type",type},{"name",name},{"position",id},{"last_message_id",QJsonValue::Null},{"permission_overwrites",QJsonArray()}}; o["parent_id"] = parent ? QJsonValue(QString::number(parent)) : QJsonValue(QJsonValue::Null); return o; }
+static QJsonObject user(int id, const char *n) { return {{"id",QString::number(id)},{"username",n},{"global_name",n},{"avatar",QJsonValue::Null},{"discriminator","0"}}; }
+static QJsonObject guild(int id, const char *name, QJsonArray channels) {
+ QJsonObject role{{"id",QString::number(id)},{"name","@everyone"},{"permissions","1071698660929"},{"position",0},{"color",0},{"hoist",false},{"managed",false},{"mentionable",false}};
+ return {{"id",QString::number(id)},{"properties",QJsonObject{{"id",QString::number(id)},{"name",name},{"icon",QJsonValue::Null},{"owner_id",id == 100 ? "1000" : "77"},{"features",QJsonArray()}}},{"channels",channels},{"threads",QJsonArray()},{"roles",QJsonArray{role}},{"emojis",QJsonArray()},{"members",QJsonArray()},{"joined_at","2024-01-01T00:00:00Z"}}; }
+static QString tree(QTreeView *t, const QModelIndex &p, int d = 0) { QString s; for (int i = 0; i < t->model()->rowCount(p); i++) { auto x = t->model()->index(i, 0, p); s += QString(d * 2, ' ') + x.data().toString() + (t->isExpanded(x) ? "/" : "") + " | "; s += tree(t, x, d + 1); } return s; }
+void gamingTestRun(Session &session, UI::MainWindow &w) {
+ auto *tree1 = w.findChild<UI::ChannelTreeView *>(); auto *chat = w.findChild<UI::ChatModel *>(); auto *mode = w.findChild<GamingMode *>(); auto *splitter = w.findChildren<QSplitter *>().first(); auto *members = w.findChild<UI::MemberListView *>(); auto *vbar = w.findChild<UI::VoiceStatusBar *>();
+ auto state = [&](const QString &n) { PROCESS_MEMORY_COUNTERS_EX m{}; m.cb = sizeof m; GetProcessMemoryInfo(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS *)&m, sizeof m);
+  wchar_t cls[99]{}; GetClassNameW(GetForegroundWindow(), cls, 99); QStringList sz; for (int v : splitter->sizes()) sz << QString::number(v);
+  say(QString("[%1] on=%2 geo=%3,%4 %5x%6 state=%7 visible=%8 fg=%9").arg(n).arg(mode->isOn()).arg(w.x()).arg(w.y()).arg(w.width()).arg(w.height()).arg(int(w.windowState())).arg(w.isVisible()).arg(QString::fromWCharArray(cls)));
+  say(QString("   split=%1 members=%2 center=%3 vbar=%4 chatChannel=%5 chatRows=%6 ws=%7K private=%8K").arg(sz.join(",")).arg(members->isVisible()).arg(splitter->widget(1)->isVisible()).arg(vbar->isVisible()).arg(quint64(chat->getActiveChannelId())).arg(chat->rowCount()).arg(m.WorkingSetSize / 1024).arg(m.PrivateUsage / 1024));
+  say("   tree: " + tree(tree1, tree1->rootIndex()));
+  w.grab().save("shot_" + n + ".png"); };
+ serve(); session.getImageManager()->setAccountProxy(1000, {}); session.startInstance(acc()); wait(300);
+ ClientInstance *inst = session.client(1000); auto *gw = inst->discord()->findChild<Discord::Gateway *>();
+ QJsonObject ready{{"user",user(1000,"Me")},{"session_id","sess"},{"resume_gateway_url",""},{"user_settings_proto",""},{"notes",QJsonObject()},{"relationships",QJsonArray()},{"users",QJsonArray{user(2,"Ann"),user(3,"Bob")}},
+  {"private_channels",QJsonArray{QJsonObject{{"id","900"},{"type",1},{"recipient_ids",QJsonArray{"2"}},{"last_message_id",QJsonValue::Null}}}},
+  {"guilds",QJsonArray{guild(100,"First",{ch(110,4,"Talk"),ch(111,0,"general",110),ch(112,2,"Lounge",110),ch(113,2,"Meeting & more",110),ch(114,13,"Stage"),ch(120,4,"Only text"),ch(121,0,"notes",120)}),guild(200,"Second",{ch(210,0,"hello"),ch(211,2,"Voice B")})}},
+  {"merged_members",QJsonArray{QJsonArray{QJsonObject{{"user_id","1000"},{"roles",QJsonArray()},{"joined_at","2024-01-01T00:00:00Z"},{"deaf",false},{"mute",false},{"flags",0}}},QJsonArray{QJsonObject{{"user_id","1000"},{"roles",QJsonArray()},{"joined_at","2024-01-01T00:00:00Z"},{"deaf",false},{"mute",false},{"flags",0}}}}}};
+ emit gw->connected(); emit gw->gatewayReady(Discord::Ready::fromJson(ready)); wait(300);
+ auto vs = [&](int uid, QJsonValue chan, const char *sess) { emit gw->gatewayVoiceStateUpdate(Discord::VoiceState::fromJson({{"guild_id","100"},{"channel_id",chan},{"user_id",QString::number(uid)},{"session_id",sess},{"deaf",false},{"mute",false},{"self_deaf",false},{"self_mute",false},{"self_video",false},{"suppress",false}})); };
+ vs(2, "112", "a"); vs(3, "112", "b"); wait(200);
+ auto *rail = w.findChild<UI::ServerRailView *>(); emit rail->guildClicked(1000, 100); wait(500);
+ std::function<QModelIndex(const QModelIndex &, const QString &)> find = [&](const QModelIndex &p, const QString &n) -> QModelIndex { for (int i = 0; i < tree1->model()->rowCount(p); i++) { auto x = tree1->model()->index(i, 0, p); if (x.data().toString() == n) return x; auto y = find(x, n); if (y.isValid()) return y; } return {}; };
+ tree1->setCurrentIndex(find(tree1->rootIndex(), "general")); wait(300);
+ auto message = [&](int i) { emit gw->gatewayMessageCreate(Discord::Message::fromJson({{"id",QString::number(5000000000000ll + i)},{"channel_id","111"},{"guild_id","100"},{"author",user(2,"Ann")},{"content",QString("Message %1 ").arg(i).repeated(40)},{"timestamp","2026-12-28T00:00:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"pinned",false},{"tts",false}})); };
+ Q_UNUSED(state); Q_UNUSED(message); Q_UNUSED(splitter); Q_UNUSED(members); Q_UNUSED(vbar); Q_UNUSED(chat); Q_UNUSED(mode);
+ std::function<QString(QMenu *)> dump = [&](QMenu *m) { QStringList o; for (QAction *a : m->actions()) { if (a->isSeparator()) { o << "--"; continue; } if (qobject_cast<QWidgetAction *>(a)) { o << "(widget)"; continue; } o << a->text() + (a->isCheckable() ? (a->isChecked() ? " [x]" : " [ ]") : "") + (a->isEnabled() ? "" : " (off)") + (a->menu() ? " {" + dump(a->menu()) + "}" : ""); } return o.join(" | "); };
+ auto withMenu = [&](const QString &shot, const QString &pick, std::function<void()> open) { QTimer::singleShot(700, [&, shot, pick] { auto *m = qobject_cast<QMenu *>(QApplication::activePopupWidget()); if (!m) { say(shot + ": NO MENU"); return; } say("[" + shot + "] at " + QString("%1,%2 ").arg(m->x()).arg(m->y()) + dump(m)); QScreen *sc = w.screen(); sc->grabWindow(0).save("shot_" + shot + ".png"); QAction *hit = nullptr; for (QAction *a : m->actions()) { if (a->text() == pick) hit = a; if (a->menu()) for (QAction *b : a->menu()->actions()) if (b->text() == pick || b->text() == QString(pick).replace("&", "&&")) hit = b; } m->close(); if (hit) { say("  pick " + pick); hit->trigger(); } else if (!pick.isEmpty()) say("  NOT FOUND " + pick); }); open(); wait(500); };
+ auto *header = w.findChild<UI::ServerHeader *>(); w.resize(1000, 640); w.move(40, 40); wait(300);
+ say(QString("header '%1' menu=%2 at %3,%4").arg(header->text()).arg(header->isEnabled()).arg(header->mapToGlobal(QPoint()).x()).arg(header->mapToGlobal(QPoint()).y() + header->height()));
+ w.grab().save("shot_a-window.png");
+ withMenu("b-header", "", [&] { header->click(); });
+ auto participant = [&](const QString &name) { return [&, name] { auto i = find(tree1->rootIndex(), name); QPoint p = tree1->visualRect(i).center(); QContextMenuEvent e(QContextMenuEvent::Mouse, p, tree1->viewport()->mapToGlobal(p)); QCoreApplication::sendEvent(tree1->viewport(), &e); }; };
+ withMenu("c-mute", "Server Mute", participant("Ann"));
+ emit gw->gatewayVoiceStateUpdate(Discord::VoiceState::fromJson({{"guild_id","100"},{"channel_id","112"},{"user_id","2"},{"session_id","a"},{"deaf",false},{"mute",true},{"self_deaf",false},{"self_mute",false},{"self_video",false},{"suppress",false}})); wait(200);
+ withMenu("d-unmute", "Server Mute", participant("Ann"));
+ withMenu("e-deafen", "Server Deafen", participant("Ann"));
+ withMenu("f-move", "Meeting & more", participant("Ann"));
+ withMenu("g-disconnect", "Disconnect", participant("Bob"));
+ emit rail->guildClicked(1000, 200); wait(300); withMenu("h-other-server-header", "", [&] { header->click(); });
+ emit gw->gatewayVoiceStateUpdate(Discord::VoiceState::fromJson({{"guild_id","200"},{"channel_id","211"},{"user_id","3"},{"session_id","z"},{"deaf",false},{"mute",false},{"self_deaf",false},{"self_mute",false},{"self_video",false},{"suppress",false}})); wait(300);
+ withMenu("i-no-permission", "", participant("Bob"));
+ emit rail->accountHomeClicked(1000); wait(300); say(QString("header '%1' menu=%2").arg(header->text()).arg(header->isEnabled())); w.grab().save("shot_j-dms.png");
+ say("done"); }

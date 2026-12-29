@@ -64,6 +64,8 @@ static void applyFontEngineSetting()
 #endif
 }
 
+void gamingTestPrepare();
+void gamingTestRun(Acheron::Core::Session &, Acheron::UI::MainWindow &);
 int main(int argc, char *argv[])
 {
     using namespace Acheron;
@@ -129,6 +131,9 @@ int main(int argc, char *argv[])
     }
 
     int exitCode = 0;
+    const bool test = argc > 1;
+    if (test)
+        gamingTestPrepare();
 
     {
         Core::Session session;
@@ -138,7 +143,10 @@ int main(int argc, char *argv[])
 
         session.autoConnectAccounts();
 
-        exitCode = app.exec();
+        if (test)
+            gamingTestRun(session, window);
+        else
+            exitCode = app.exec();
     }
 
     Storage::DatabaseManager::instance().shutdown();

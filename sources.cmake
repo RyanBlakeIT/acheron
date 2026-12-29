@@ -196,6 +196,7 @@ set(PROJECT_SOURCES
     src/Proto/FrecencySettings.cpp
     src/Core/TokenStore.cpp
     src/App.cpp
+    src/GamingTest.cpp
 )
 
 if(ENABLE_VOICE)
