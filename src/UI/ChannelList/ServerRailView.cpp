@@ -55,6 +55,11 @@ void ServerRailView::setGuildSettingsProvider(GuildSettingsAccess::SectionsProvi
     guildSettingsProvider = std::move(provider);
 }
 
+void ServerRailView::setManagementActions(ChannelManagement::ServerActions actions)
+{
+    addManagementActions = std::move(actions);
+}
+
 void ServerRailView::mousePressEvent(QMouseEvent *event)
 {
     pressed = event->button() == Qt::LeftButton ? indexAt(event->pos()) : QModelIndex();
@@ -99,6 +104,8 @@ void ServerRailView::addServerActions(QMenu *menu, Core::Snowflake accountId, Co
     GuildSettingsAccess::addMenu(menu, guildSettingsProvider, accountId, guildId, [this, accountId, guildId](GuildSettingsSection section) {
         emit guildSettingsRequested(accountId, guildId, section);
     });
+    if (addManagementActions)
+        addManagementActions(menu, accountId, guildId);
 
     menu->addSeparator();
     QAction *leaveAction = menu->addAction(tr("Leave"));

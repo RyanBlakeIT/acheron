@@ -5,6 +5,7 @@
 
 #include "Core/ServerOrder.hpp"
 #include "Core/Snowflake.hpp"
+#include "UI/GuildSettings/ChannelManagement.hpp"
 #include "UI/GuildSettings/GuildSettingsSection.hpp"
 
 #include <optional>
@@ -25,6 +26,7 @@ public:
     void setModel(QAbstractItemModel *model) override;
     void setGuildSettingsProvider(GuildSettingsAccess::SectionsProvider provider);
     void addServerActions(QMenu *menu, Core::Snowflake accountId, Core::Snowflake guildId, Core::Snowflake ownerId);
+    void setManagementActions(ChannelManagement::ServerActions actions);
 
 signals:
     void accountHomeClicked(Core::Snowflake accountId);
@@ -71,6 +73,7 @@ private:
     std::optional<Drop> drop;
 
     GuildSettingsAccess::SectionsProvider guildSettingsProvider;
+    ChannelManagement::ServerActions addManagementActions;
     MentionJumpIndicator *mentionJump = nullptr;
 };
 
