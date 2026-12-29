@@ -373,7 +373,7 @@ void ChannelPermissionsPopup::addPermissionRows(QVBoxLayout *layout)
             QFont font = label->font();
             font.setBold(true);
             label->setFont(font);
-            label->setContentsMargins(0, layout->isEmpty() ? 0 : 12, 0, 4);
+            label->setContentsMargins(0, layout->count() == 0 ? 0 : 12, 0, 4);
             layout->addWidget(label);
         }
         addPermissionRow(layout, entry.permission);
