@@ -16,13 +16,14 @@
 #include "UI/ChannelList/ServerHeader.hpp"
 #include "UI/Chat/ChatView.hpp"
 #include "UI/Chat/ChatLayout.hpp"
+#include <QtSql>
 #include "UI/Chat/ChatModel.hpp"
 #define NOMINMAX
 #include <windows.h>
 #include <psapi.h>
 using namespace Acheron;
 using namespace Acheron::Core;
-static QFile logFile("log.txt");
+static QFile logFile("log" + qEnvironmentVariable("COPY") + ".txt");
 static void say(const QString &t) { logFile.write(t.toUtf8() + "\n"); logFile.flush(); }
 static void wait(int ms) { QEventLoop l; QTimer::singleShot(ms, &l, &QEventLoop::quit); l.exec(); }
 static QByteArray restMessages() { QJsonArray a; for (int i = 30; i > 0; i--) a.append(QJsonObject{{"id",QString::number(6000000000000ll + i)},{"channel_id","111"},{"author",QJsonObject{{"id","2"},{"username","Ann"},{"global_name","Ann"},{"avatar",QJsonValue::Null}}},{"content",QString("From the server %1").arg(i)},{"timestamp","2026-12-28T01:00:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"pinned",false},{"tts",false}}); return QJsonDocument(a).toJson(QJsonDocument::Compact); }
@@ -59,6 +60,9 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  auto message = [&](int i) { emit gw->gatewayMessageCreate(Discord::Message::fromJson({{"id",QString::number(5000000000000ll + i)},{"channel_id","111"},{"guild_id","100"},{"author",user(2,"Ann")},{"content",QString("Message %1 ").arg(i).repeated(40)},{"timestamp","2026-12-28T00:00:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"pinned",false},{"tts",false}})); };
  Q_UNUSED(state); Q_UNUSED(message); Q_UNUSED(splitter); Q_UNUSED(members); Q_UNUSED(vbar); Q_UNUSED(chat); Q_UNUSED(mode);
  w.resize(1000, 640); w.move(40, 40); wait(500);
+ auto db = [&](const QString &n) { for (const QString &c : QSqlDatabase::connectionNames()) { if (c == "Acheron_VoiceHistory") continue; QSqlDatabase d = QSqlDatabase::database(c, false); QSqlQuery q(d); QString rows = "-", ok; if (q.exec("SELECT COUNT(*) FROM messages") && q.next()) rows = q.value(0).toString(); if (q.exec("PRAGMA integrity_check") && q.next()) ok = q.value(0).toString(); say(n + ": " + QFileInfo(d.databaseName()).fileName() + " messages=" + rows + " " + ok); } };
+ const int copy = qEnvironmentVariableIntValue("COPY"); for (int i = 0; i < 100 * copy; i++) message(9000 * copy + i); wait(500); db("filled"); say(QString("tray '%1'").arg(w.findChild<QSystemTrayIcon *>() ? w.findChild<QSystemTrayIcon *>()->toolTip() : "none"));
+ wait(20000); for (int i = 0; i < 10; i++) message(9000 * copy + 500 + i); wait(500); db("after 20 s"); say("done"); return;
  const QString now = QDateTime::currentDateTimeUtc().toString(Qt::ISODate), old = QDateTime::currentDateTimeUtc().addDays(-9).toString(Qt::ISODate);
  auto join = [&](int i, int uid, const char *n, QString at) { emit gw->gatewayMessageCreate(Discord::Message::fromJson({{"id",QString::number(7000000000000ll + i)},{"channel_id","111"},{"guild_id","100"},{"author",user(uid,n)},{"content",""},{"timestamp",at},{"edited_timestamp",QJsonValue::Null},{"type",7},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"pinned",false},{"tts",false}})); };
  join(1, 50, "OldJoiner", old); join(2, 51, "NewPerson", now); join(3, 52, "Another", now); join(4, 1000, "Me", now); wait(600);
