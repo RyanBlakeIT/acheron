@@ -75,6 +75,8 @@ MessageManager::MessageManager(Snowflake accountId, Discord::Client *client,
 {
     messageCache.setMaxCost(1'000);
 
+    keptMessages = repo.getShownDeletedMessages();
+
     parser->setUserResolver([this](Snowflake userId, Snowflake sourceChannelId) {
         return this->userManager->getUser(userId) ? std::optional(this->userManager->getDisplayName(userId, this->client->getGuildIdForChannel(sourceChannelId))) : std::nullopt;
     });
@@ -432,7 +434,7 @@ void MessageManager::onMessageDeleted(const Discord::MessageDelete &event)
     emit messageDeleted(channelId, messageId);
 }
 
-// for as long as Acheron runs, only what it had already received can be kept
+// only what Acheron had already received can be kept
 bool MessageManager::keepAsDeleted(Snowflake channelId, Snowflake messageId)
 {
     if (!QSettings().value("chat/keep_deleted_messages", false).toBool())

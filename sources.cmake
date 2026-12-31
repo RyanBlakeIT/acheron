@@ -161,6 +161,7 @@ set(PROJECT_SOURCES
     src/Storage/DatabaseManager.cpp
     src/Storage/BaseRepository.cpp
     src/Storage/Transaction.cpp
+    src/Storage/DeletedMessages.cpp
     src/Storage/AccountRepository.cpp
     src/Storage/GuildRepository.cpp
     src/Storage/ChannelRepository.cpp
