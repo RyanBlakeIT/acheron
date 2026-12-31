@@ -123,7 +123,7 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  list("off"); drag("open-again", "Only text", "Only text", 0.5);
  onTree("Talk", ""); pick(rail->viewport(), rail->visualRect(first).center(), "server", "Drag to Rearrange Channels");
  pick(rail->viewport(), rail->visualRect(first).center(), "server-again", "");
- say("setting now " + QSettings().value("ui/drag_channels").toString()); qApp->setProperty("forceDrag", true);
+ say("setting now " + QSettings().value("ui/drag_channels").toString()); 
  drag("click-category", "Talk", "Talk", 0.5); list("collapsed"); drag("click-category-2", "Talk", "Talk", 0.5); list("expanded");
  drag("click-channel", "notes", "notes", 0.5);
  drag("category-up", "Only text", "Talk", 0.1); update(ch(120,4,"Only text"), 110); update(ch(110,4,"Talk"), 120); list("category-moved");
