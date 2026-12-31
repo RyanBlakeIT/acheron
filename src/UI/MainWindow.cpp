@@ -2008,6 +2008,13 @@ void MainWindow::setupUi()
     connect(channelTree, &ChannelTreeView::leaveGuildRequested, this, &MainWindow::confirmAndLeaveGuild);
     channelTree->setGuildSettingsProvider(std::bind_front(&MainWindow::guildSettingsSections, this));
     connect(channelTree, &ChannelTreeView::guildSettingsRequested, this, &MainWindow::openGuildSettings);
+    channelTree->setMovable([this](Snowflake accountId, Snowflake channelId) { return ChannelManagement::canMove(session->client(accountId), channelId); });
+    connect(channelTree, &ChannelTreeView::moveRequested, this, [this](Snowflake accountId, const ChannelMove &move) {
+        Core::ClientInstance *instance = session->client(accountId);
+        const auto channel = instance ? instance->getChannel(move.channelId) : std::nullopt;
+        if (channel && channel->guildId.hasValue())
+            ChannelManagement::move(this, instance, channel->guildId.get(), channelTreeModel->positionsAfterMove(accountId, move));
+    });
     channelTree->setManagementActions(addServerActions, [this](QMenu *menu, Snowflake accountId, Snowflake channelId) {
         const ChannelNode *node = channelTreeModel->findChannelTreeNode(channelId);
         ChannelManagement::addChannelActions(menu, this, session->client(accountId), channelId, node ? node->userLimit : 0);

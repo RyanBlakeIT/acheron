@@ -259,6 +259,7 @@ public:
     void createGuildChannel(Snowflake guildId, const ChannelEdit &edit, ActionCallback callback);
     void modifyChannel(Snowflake channelId, const ChannelEdit &edit, ActionCallback callback);
     void deleteChannel(Snowflake channelId, ActionCallback callback);
+    void moveChannels(Snowflake guildId, const QList<ChannelPosition> &positions, ActionCallback callback);
 
     void fetchRoleMemberCounts(Snowflake guildId, ResultCallback<QHash<Snowflake, int>> callback);
     void fetchRoleMemberIds(Snowflake guildId, Snowflake roleId, ResultCallback<QList<Snowflake>> callback);

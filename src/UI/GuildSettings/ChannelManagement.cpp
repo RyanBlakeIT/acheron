@@ -6,7 +6,9 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMap>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
@@ -271,6 +273,21 @@ void deleteChannel(QWidget *parent, Core::ClientInstance *instance, const Discor
     popup->open();
 }
 
+bool samePermissions(const QList<Discord::PermissionOverwrite> &a, const QList<Discord::PermissionOverwrite> &b)
+{
+    using Rights = QPair<quint64, quint64>;
+    const auto byTarget = [](const QList<Discord::PermissionOverwrite> &overwrites) {
+        QMap<quint64, Rights> rights;
+        for (const Discord::PermissionOverwrite &overwrite : overwrites) {
+            const Rights its(static_cast<quint64>(overwrite.allow.get()), static_cast<quint64>(overwrite.deny.get()));
+            if (its != Rights(0, 0))
+                rights.insert(overwrite.id.get(), its);
+        }
+        return rights;
+    };
+    return byTarget(a) == byTarget(b);
+}
+
 } // namespace
 
 void addServerActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance *instance, Core::Snowflake guildId)
@@ -280,6 +297,40 @@ void addServerActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance *
     menu->addSeparator();
     QObject::connect(menu->addAction(tr("Create Channel")), &QAction::triggered, instance, [=] { createChannel(dialogParent, instance, guildId, {}); });
     QObject::connect(menu->addAction(tr("Create Category")), &QAction::triggered, instance, [=] { createCategory(dialogParent, instance, guildId); });
+}
+
+bool canMove(Core::ClientInstance *instance, Core::Snowflake channelId)
+{
+    if (!instance || !instance->permissions()->hasChannelPermission(instance->accountId(), channelId, Permission::MANAGE_CHANNELS))
+        return false;
+    const auto channel = instance->getChannel(channelId);
+    return channel && channel->guildId.hasValue() && instance->permissions()->hasGuildPermission(instance->accountId(), channel->guildId.get(), Permission::MANAGE_CHANNELS);
+}
+
+void move(QWidget *dialogParent, Core::ClientInstance *instance, Core::Snowflake guildId, QList<Discord::ChannelPosition> positions)
+{
+    for (Discord::ChannelPosition &position : positions) {
+        if (!position.newParentId || !position.newParentId->isValid())
+            continue;
+        const auto channel = instance->getChannel(position.id);
+        const auto category = instance->getChannel(*position.newParentId);
+        if (!channel || !category || samePermissions(channel->permissionOverwrites.valueOr({}), category->permissionOverwrites.valueOr({})))
+            continue;
+
+        QMessageBox box(QMessageBox::Question, tr("Move Channel"),
+                        tr("The permissions of %1 aren't the same as those of %2. Which should it have there?").arg(channel->name.get(), category->name.get()), QMessageBox::Cancel, dialogParent);
+        box.setTextFormat(Qt::PlainText);
+        QPushButton *keep = box.addButton(tr("Keep Its Own"), QMessageBox::AcceptRole);
+        QPushButton *take = box.addButton(tr("Use the Category's"), QMessageBox::AcceptRole);
+        box.setDefaultButton(keep);
+        const QPointer<Core::ClientInstance> stillThere(instance);
+        box.exec();
+        if (!stillThere || (box.clickedButton() != keep && box.clickedButton() != take))
+            return;
+        position.takeParentPermissions = box.clickedButton() == take;
+    }
+    if (!positions.isEmpty())
+        instance->discord()->moveChannels(guildId, positions, reportFailure(dialogParent));
 }
 
 void addChannelActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance *instance, Core::Snowflake channelId, int userLimit)
