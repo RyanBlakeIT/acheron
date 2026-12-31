@@ -11,6 +11,7 @@
 #include "UI/ChannelList/ChannelTreeView.hpp"
 #include "UI/ChannelList/ChannelTreeModel.hpp"
 #include "UI/ChannelList/ServerRailView.hpp"
+#include "UI/ChannelList/ServerRailModel.hpp"
 #include "UI/MemberList/MemberListView.hpp"
 #include "UI/VoiceStatusBar.hpp"
 #include "UI/ChannelList/ServerHeader.hpp"
@@ -116,11 +117,12 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
   QTimer::singleShot(1000, &w, [&, n] { w.screen()->grabWindow(0, w.x(), w.y(), 500, 500).save("shot_" + n + ".png"); });
   wait(1700); t.join(); wait(400); say(QString("   current=%1").arg(tree1->currentIndex().data().toString())); };
  auto update = [&](QJsonObject c, int position) { c["position"] = position; c["guild_id"] = "100"; emit gw->gatewayChannelUpdate(Discord::ChannelUpdate::fromJson(c)); wait(200); };
+ QModelIndex first; for (int i = 0; i < rail->model()->rowCount(); i++) if (rail->model()->index(i, 0).data(UI::ServerRailModel::IdRole).toULongLong() == 100) first = rail->model()->index(i, 0);
  list("start");
  drag("off-drag", "Only text", "Talk", 0.1);
- list("off");
- onTree("Talk", ""); pick(rail->viewport(), rail->visualRect(rail->model()->index(1, 0)).center(), "server", "Drag to Rearrange Channels");
- pick(rail->viewport(), rail->visualRect(rail->model()->index(1, 0)).center(), "server-again", "");
+ list("off"); drag("open-again", "Only text", "Only text", 0.5);
+ onTree("Talk", ""); pick(rail->viewport(), rail->visualRect(first).center(), "server", "Drag to Rearrange Channels");
+ pick(rail->viewport(), rail->visualRect(first).center(), "server-again", "");
  drag("click-category", "Talk", "Talk", 0.5); list("collapsed"); drag("click-category-2", "Talk", "Talk", 0.5); list("expanded");
  drag("click-channel", "notes", "notes", 0.5);
  drag("category-up", "Only text", "Talk", 0.1); update(ch(120,4,"Only text"), 110); update(ch(110,4,"Talk"), 120); list("category-moved");
