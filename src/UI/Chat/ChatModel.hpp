@@ -126,6 +126,17 @@ struct ReactionData
     }
 };
 
+// a button or a menu of a bot
+struct ComponentData
+{
+    Discord::MessageComponent component;
+    int row = 0;
+    bool usable = false;
+    QPixmap emojiPixmap;
+
+    [[nodiscard]] QString text() const;
+};
+
 struct StickerData
 {
     static constexpr int DisplayPx = 160;
@@ -258,6 +269,7 @@ public:
         MessageIdRole,
         ReplyDataRole,
         ReactionsRole,
+        ComponentsRole,
         IsSystemMessageRole,
         MessageTypeRole,
         IsForwardedRole,
@@ -306,6 +318,8 @@ public:
     [[nodiscard]] Snowflake getOldestMessageId() const;
     [[nodiscard]] Snowflake getNewestMessageId() const;
     [[nodiscard]] int rowForMessage(Snowflake messageId) const;
+    void setInteractionWaiting(std::function<bool(Snowflake messageId)> isWaiting);
+    void refreshComponents(Snowflake messageId);
     [[nodiscard]] const QVector<Discord::Message> &messagesOldestFirst() const { return messages; }
     [[nodiscard]] Snowflake getActiveChannelId() const;
     [[nodiscard]] Snowflake getActiveGuildId() const;
@@ -376,6 +390,7 @@ private:
     void refreshGreeting(int row);
     bool canGreet = false;
     QSet<Core::Snowflake> greetedMessages;
+    std::function<bool(Snowflake)> interactionWaiting;
     mutable QHash<Snowflake, QSize> sizeCache;
     mutable QHash<Snowflake, QList<EmbedData>> embedCache;
     mutable QHash<Snowflake, ForwardOriginData> forwardOriginCache;
@@ -440,3 +455,4 @@ Q_DECLARE_METATYPE(Acheron::StickerData)
 Q_DECLARE_METATYPE(QList<Acheron::StickerData>)
 Q_DECLARE_METATYPE(Acheron::ReactionData)
 Q_DECLARE_METATYPE(QList<Acheron::ReactionData>)
+Q_DECLARE_METATYPE(QList<Acheron::ComponentData>)

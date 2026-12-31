@@ -108,7 +108,9 @@ void restore(QSqlDatabase &cache, Core::Snowflake accountId)
         return;
 
     Transaction txn(cache);
-    run(cache, "DELETE FROM kept.messages WHERE kept_at < ?", { QDateTime::currentDateTimeUtc().addDays(-DaysKept).toMSecsSinceEpoch() });
+    const int daysKept = QSettings().value(DaysKeptKey, DefaultDaysKept).toInt();
+    if (daysKept > Forever)
+        run(cache, "DELETE FROM kept.messages WHERE kept_at < ?", { QDateTime::currentDateTimeUtc().addDays(-daysKept).toMSecsSinceEpoch() });
     run(cache, "DELETE FROM kept.attachments WHERE message_id NOT IN (SELECT id FROM kept.messages)");
     run(cache, "DELETE FROM kept.users WHERE id NOT IN (SELECT author_id FROM kept.messages)");
     for (const QString &table : Tables) {

@@ -183,6 +183,7 @@ signals:
     void filesDropped(const QList<QUrl> &urls);
     void reactionToggleRequested(Core::Snowflake channelId, Core::Snowflake messageId, const Acheron::Discord::Emoji &emoji, bool currentlyReacted, bool isBurst, Acheron::Discord::Client::ReactionLocation location);
     void greetingRequested(Core::Snowflake channelId, Core::Snowflake messageId);
+    void componentUsed(Core::Snowflake messageId, const Acheron::Discord::MessageComponent &component, const QStringList &values);
     void reactorsRequested(Core::Snowflake channelId, Core::Snowflake messageId, const std::optional<Acheron::Core::ReactionRef> &selected);
     void channelMentionClicked(Core::Snowflake channelId);
     void userMentionClicked(Core::Snowflake userId);
@@ -244,6 +245,7 @@ private:
     [[nodiscard]] bool canReactTo(const QModelIndex &index) const;
     [[nodiscard]] QList<MessageActionBar::QuickReaction> quickReactionsFor(const QModelIndex &index) const;
     [[nodiscard]] QIcon reactionMenuIcon(const Core::PickerEmoji &emoji) const;
+    void useComponent(Core::Snowflake messageId, const Discord::MessageComponent &component, const QRect &rect);
     void addReactionMenu(QMenu &menu, Core::Snowflake messageId);
     void requestReactionPicker(Core::Snowflake messageId);
     void releaseHoverHold(const QPoint &globalPos);

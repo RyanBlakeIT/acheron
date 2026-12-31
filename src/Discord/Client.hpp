@@ -263,6 +263,7 @@ public:
     template <typename T>
     using ResultCallback = std::function<void(const Core::Result<T> &)>;
     using ActionCallback = ResultCallback<void>;
+    void sendComponentInteraction(const Message &message, Snowflake guildId, const MessageComponent &component, const QStringList &values, const QString &nonce, ActionCallback callback);
 
     // replies to someone's join message with one sticker
     void greet(Snowflake channelId, Snowflake messageId, Snowflake stickerId, ActionCallback callback);
@@ -405,6 +406,7 @@ signals:
     void messageReactionRemove(const MessageReactionRemove &event);
     void messageReactionRemoveAll(const MessageReactionRemoveAll &event);
     void messageReactionRemoveEmoji(const MessageReactionRemoveEmoji &event);
+    void interactionAnswered(const InteractionAnswer &answer);
     void userGuildSettingsUpdated(const UserGuildSettings &settings);
     void notificationSettingsUpdated(const NotificationSettings &settings);
     void guildMemberListUpdate(const GuildMemberListUpdate &event);
