@@ -12,6 +12,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QSettings>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -30,6 +31,9 @@ using Discord::ChannelType;
 using Discord::Permission;
 
 namespace {
+
+// off by default, it's too easy to move something for everyone by accident
+constexpr const char *DRAG_CHANNELS_KEY = "ui/drag_channels";
 
 constexpr int NameMaxLength = 100;
 constexpr int TopicMaxLength = 1024;
@@ -297,10 +301,16 @@ void addServerActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance *
     menu->addSeparator();
     QObject::connect(menu->addAction(tr("Create Channel")), &QAction::triggered, instance, [=] { createChannel(dialogParent, instance, guildId, {}); });
     QObject::connect(menu->addAction(tr("Create Category")), &QAction::triggered, instance, [=] { createCategory(dialogParent, instance, guildId); });
+    QAction *drag = menu->addAction(tr("Drag to Rearrange Channels"));
+    drag->setCheckable(true);
+    drag->setChecked(QSettings().value(DRAG_CHANNELS_KEY, false).toBool());
+    QObject::connect(drag, &QAction::toggled, instance, [](bool on) { QSettings().setValue(DRAG_CHANNELS_KEY, on); });
 }
 
 bool canMove(Core::ClientInstance *instance, Core::Snowflake channelId)
 {
+    if (!QSettings().value(DRAG_CHANNELS_KEY, false).toBool())
+        return false;
     if (!instance || !instance->permissions()->hasChannelPermission(instance->accountId(), channelId, Permission::MANAGE_CHANNELS))
         return false;
     const auto channel = instance->getChannel(channelId);
