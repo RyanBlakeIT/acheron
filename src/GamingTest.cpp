@@ -61,7 +61,7 @@ using namespace Acheron::Core;
 static QFile logFile("log" + qEnvironmentVariable("COPY") + ".txt");
 static void say(const QString &t) { logFile.write(t.toUtf8() + "\n"); logFile.flush(); }
 static void wait(int ms) { QEventLoop l; QTimer::singleShot(ms, &l, &QEventLoop::quit); l.exec(); }
-static QByteArray restMessages() { QJsonArray a; for (int i = 30; i > 0; i--) a.append(QJsonObject{{"id",QString::number(6000000000000ll + i)},{"channel_id","111"},{"author",QJsonObject{{"id","2"},{"username","Ann"},{"global_name","Ann"},{"avatar",QJsonValue::Null}}},{"content",QString("From the server %1").arg(i)},{"timestamp","2026-12-28T01:00:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"pinned",false},{"tts",false}}); return QJsonDocument(a).toJson(QJsonDocument::Compact); }
+static QByteArray restMessages() { QJsonArray a; const bool second = !qEnvironmentVariableIsEmpty("COPY"); for (int i = 30; i > 0; i--) if (!second || (i != 25 && i != 28 && i != 30)) a.append(QJsonObject{{"id",QString::number(6000000000000ll + i)},{"channel_id","111"},{"author",QJsonObject{{"id","2"},{"username","Ann"},{"global_name","Ann"},{"avatar",QJsonValue::Null}}},{"content",QString("From the server %1").arg(i)},{"timestamp","2026-12-28T01:00:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",0},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"mention_roles",QJsonArray()},{"mention_everyone",false},{"pinned",false},{"tts",false}}); return QJsonDocument(a).toJson(QJsonDocument::Compact); }
 static void serve() { auto *srv = new QTcpServer(qApp); srv->listen(QHostAddress::LocalHost, 18080); QObject::connect(srv, &QTcpServer::newConnection, [srv] { while (auto *c = srv->nextPendingConnection()) QObject::connect(c, &QTcpSocket::readyRead, c, [c] { QByteArray q = c->readAll(); QByteArray first = q.left(q.indexOf('\r')); if (!first.startsWith("GET")) say("   http " + first.left(90) + "  " + q.mid(q.indexOf("\r\n\r\n") + 4)); bool m = first.contains("/channels/111/messages"); static int greets = 0; const bool greet = first.contains("/greet"); if (greet) greets++; const bool ok = (first.startsWith("PUT") && first.contains("/relationships/61") && !q.contains("confirm_stranger")) ? false : first.contains("/threads/search") || (first.contains("/scheduled-messages") && !q.contains("toomany")) || ((first.contains("/channels") || first.contains("/relationships")) && !first.startsWith("GET") && !q.contains("fail")) || m || (greet && greets == 1); const bool search = first.contains("/threads/search"); const bool sched = first.startsWith("GET /users/@me/scheduled-messages"); QByteArray body = m ? restMessages() : sched ? QByteArray(R"([{"scheduled_message_id":"9002","send_at_timestamp":"2027-01-05T14:00:00.000000+00:00","state":0,"attachment_uploads":[{}],"create_args":{"channel_id":"900","content":"hi Ann","flags":4096}},{"scheduled_message_id":"9001","send_at_timestamp":"2027-01-04T14:00:00.000000+00:00","state":0,"attachment_uploads":[],"create_args":{"channel_id":"111","content":"good morning","flags":0}},{"scheduled_message_id":"9003","send_at_timestamp":"2027-01-06T14:00:00.000000+00:00","state":4,"attachment_uploads":[],"create_args":{"channel_id":"4040","content":"gone","flags":0}}])") : (first.contains("/relationships/61") && !q.contains("confirm_stranger")) ? QByteArray(R"({"message":"You must confirm the friend request to add this user.","code":80013})") : q.contains("toomany") ? QByteArray(R"({"message":"Too many","code":640003})") : search ? QByteArray(R"({"has_more":false,"threads":[{"id":"7000","type":11,"guild_id":"100","parent_id":"150","owner_id":"2","name":"Bug post","applied_tags":["1"],"message_count":3,"last_message_id":"7001","thread_metadata":{"archived":false,"locked":false,"auto_archive_duration":1440,"archive_timestamp":"2026-12-29T01:00:00Z"}},{"id":"7100","type":11,"guild_id":"100","parent_id":"150","owner_id":"1000","name":"Old post","applied_tags":[],"message_count":1,"last_message_id":"7101","thread_metadata":{"archived":true,"locked":false,"auto_archive_duration":1440,"archive_timestamp":"2026-12-01T01:00:00Z"}}],"first_messages":[]})") : QByteArray("{}"); c->write("HTTP/1.1 " + QByteArray(ok ? "200 OK" : "404 Not Found") + "\r\nContent-Type: application/json\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body); c->disconnectFromHost(); }); }); }
 static AccountInfo acc() { AccountInfo a; a.id = 1000; a.username = "me"; a.displayName = "Me"; a.token = "x"; a.gatewayUrl = "wss://127.0.0.1:1/"; a.restUrl = "http://127.0.0.1:18080"; a.cdnUrl = "http://127.0.0.1:1"; return a; }
 void gamingTestPrepare() { logFile.open(QIODevice::WriteOnly); Storage::AccountRepository().saveAccount(acc());
@@ -107,35 +107,12 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  auto name = [&](const QString &t) { if (auto *d = dialog()) d->findChild<QLineEdit *>()->setText(t); };
  auto rel = [&](int uid, const char *n, int type) { emit inst->discord()->relationshipAdded(Discord::Relationship::fromJson({{"id",QString::number(uid)},{"type",type},{"nickname",QJsonValue::Null},{"user",user(uid,n)},{"since","2026-12-29T01:00:00Z"}})); wait(200); };
 
- Q_UNUSED(rel); Q_UNUSED(types); Q_UNUSED(name);
- w.setWindowFlag(Qt::WindowStaysOnTopHint); w.show(); w.raise(); w.activateWindow(); wait(500);
- auto list = [&](const QString &n) { say("[" + n + "] " + tree(tree1, tree1->rootIndex())); };
- // frac: where on the row
- auto at = [&](const QString &row, double frac) { auto x = find(tree1->rootIndex(), row); if (!x.isValid()) say("no row " + row); QRect r = tree1->visualRect(x); return tree1->viewport()->mapToGlobal(QPoint(r.left() + 40, r.top() + int(r.height() * frac))); };
- auto drag = [&](const QString &n, const QString &a, const QString &b, double frac) { say("[" + n + "] " + a + " -> " + b); const QPoint p = at(a, 0.5), q = at(b, frac); bool over = false;
-  std::thread t([&] { SetCursorPos(p.x(), p.y()); Sleep(100); mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0); Sleep(100); for (int i = 1; i <= 10; i++) { SetCursorPos(p.x() + (q.x() - p.x()) * i / 10, p.y() + (q.y() - p.y()) * i / 10); Sleep(40); } SetCursorPos(q.x() + 1, q.y()); Sleep(700); mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0); Sleep(200); over = true; });
-  QTimer::singleShot(1000, &w, [&, n] { w.screen()->grabWindow(0, w.x(), w.y(), 500, 500).save("shot_" + n + ".png"); });
-  wait(1700); t.join(); wait(400); say(QString("   current=%1").arg(tree1->currentIndex().data().toString())); };
- auto update = [&](QJsonObject c, int position) { c["position"] = position; c["guild_id"] = "100"; emit gw->gatewayChannelUpdate(Discord::ChannelUpdate::fromJson(c)); wait(200); };
- QModelIndex first; for (int i = 0; i < rail->model()->rowCount(); i++) if (rail->model()->index(i, 0).data(UI::ServerRailModel::IdRole).toULongLong() == 100) first = rail->model()->index(i, 0);
- list("start");
- drag("off-drag", "Only text", "Talk", 0.1);
- list("off"); drag("open-again", "Only text", "Only text", 0.5);
- onTree("Talk", ""); pick(rail->viewport(), rail->visualRect(first).center(), "server", "Drag to Rearrange Channels");
- pick(rail->viewport(), rail->visualRect(first).center(), "server-again", "");
- say("setting now " + QSettings().value("ui/drag_channels").toString()); 
- drag("click-category", "Talk", "Talk", 0.5); list("collapsed"); drag("click-category-2", "Talk", "Talk", 0.5); list("expanded");
- drag("click-channel", "notes", "notes", 0.5);
- drag("category-up", "Only text", "Talk", 0.1); update(ch(120,4,"Only text"), 110); update(ch(110,4,"Talk"), 120); list("category-moved");
- drag("category-down", "Only text", "Meeting & more", 0.9);
- drag("voice-down", "Lounge", "Meeting & more", 0.9);
- drag("voice-out", "Lounge", "Stage", 0.1);
- drag("text-to-other", "notes", "general", 0.1); update(ch(121,0,"notes",110), 111); update(ch(111,0,"general",110), 112); list("text-moved");
- drag("text-to-empty", "notes", "Only text", 0.5);
- drag("same-place", "general", "notes", 0.9);
- { auto locked = ch(121,0,"notes",110); locked["permission_overwrites"] = QJsonArray{QJsonObject{{"id","100"},{"type",0},{"allow","0"},{"deny","1024"}}}; update(locked, 111); }
- QTimer::singleShot(2100, &w, [&] { if (auto *b = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) { say("   asks: " + b->text()); b->grab().save("shot_asks.png"); for (auto *x : b->findChildren<QPushButton *>()) { say("   button " + x->text()); } for (auto *x : b->findChildren<QPushButton *>()) if (x->text().startsWith("Use")) { x->click(); return; } b->reject(); } else say("   doesn't ask"); });
- drag("asks-permissions", "notes", "Only text", 0.5); wait(800);
+ Q_UNUSED(rel); Q_UNUSED(types); Q_UNUSED(name); Q_UNUSED(onTree); Q_UNUSED(press);
+ QSettings().setValue("chat/keep_deleted_messages", true);
+ emit rail->guildClicked(1000, 100); wait(300); tree1->setCurrentIndex(find(tree1->rootIndex(), "general")); wait(1500);
+ auto rows = [&](const QString &n) { QStringList t; for (int i = 0; i < chat->rowCount(); i++) { auto x = chat->index(i, 0); t << x.data(UI::ChatModel::ContentRole).toString().right(3).trimmed() + (x.data(UI::ChatModel::IsDeletedRole).toBool() ? "(deleted)" : ""); } say("[" + n + "] " + t.join(",")); w.grab().save("shot_" + n + qEnvironmentVariable("COPY") + ".png"); };
+ rows("loaded");
+ if (qEnvironmentVariableIsEmpty("COPY")) { for (const char *id : {"6000000000025", "6000000000028", "6000000000030"}) emit gw->gatewayMessageDelete(Discord::MessageDelete::fromJson({{"id",id},{"channel_id","111"},{"guild_id","100"}})); wait(500); rows("deleted"); }
  say("done"); return;
  }
  say("done"); }

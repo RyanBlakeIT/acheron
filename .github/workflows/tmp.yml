@@ -160,7 +160,7 @@ jobs:
           cd acheron-windows-MinSizeRel
           $p = Start-Process ./acheron.exe -ArgumentList '--gaming-test' -PassThru
           if (-not $p.WaitForExit(120000)) { "hung"; $p.Kill() }
-          "exit $($p.ExitCode)"; Get-Content log.txt; Get-Content log2.txt
+          "exit $($p.ExitCode)"; Get-Content log.txt; $env:COPY="2"; $p = Start-Process ./acheron.exe -ArgumentList '--gaming-test' -PassThru; if (-not $p.WaitForExit(120000)) { "hung"; $p.Kill() }; "second"; Get-Content log2.txt
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: shots, path: 'acheron-windows-MinSizeRel/shot_*.png' }
