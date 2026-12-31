@@ -54,6 +54,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <psapi.h>
+#include <thread>
 using namespace Acheron;
 using namespace Acheron::Core;
 static QFile logFile("log" + qEnvironmentVariable("COPY") + ".txt");
@@ -104,12 +105,34 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  auto types = [&] { auto *d = dialog(); if (!d) return; auto *c = d->findChild<QComboBox *>(); QStringList t; for (int i = 0; c && i < c->count(); i++) t << c->itemText(i); say("   choices: " + t.join(",")); };
  auto name = [&](const QString &t) { if (auto *d = dialog()) d->findChild<QLineEdit *>()->setText(t); };
  auto rel = [&](int uid, const char *n, int type) { emit inst->discord()->relationshipAdded(Discord::Relationship::fromJson({{"id",QString::number(uid)},{"type",type},{"nickname",QJsonValue::Null},{"user",user(uid,n)},{"since","2026-12-29T01:00:00Z"}})); wait(200); };
- emit rail->accountHomeClicked(1000); wait(500); auto *lounge = w.findChild<UI::RequestsPage *>(); tree1->setCurrentIndex(find(tree1->rootIndex(), "Requests")); wait(400);
- auto page = [&](const QString &n) { QStringList t; for (auto *l : lounge->findChildren<QLabel *>()) if (l->isVisible()) t << l->text(); QStringList b; for (auto *x : lounge->findChildren<QPushButton *>()) if (x->isVisible()) b << x->text() + (x->isEnabled() ? "" : " (off)"); say("[" + n + "] " + t.join(" / ") + "  buttons: " + b.join(", ")); w.grab().save("shot_" + n + ".png"); };
- auto accept = [&](int nth) { int n = 0; for (auto *x : lounge->findChildren<QPushButton *>()) if (x->text() == "Accept" && x->isVisible() && n++ == nth) { x->click(); break; } wait(800); auto *d = QApplication::activeModalWidget(); QStringList t; if (d) for (auto *l : d->findChildren<QLabel *>()) t << l->text(); say("   asked: " + (d ? t.join(" / ") : QString("no"))); };
- rel(61, "Asker", 3); page("1-one"); accept(0); shoot("stranger"); press("Cancel"); page("2-cancelled"); accept(0); press("Accept"); page("3-accepted"); rel(61, "Asker", 1); page("4-friends"); rel(62, "Known", 3); accept(0); page("5-known"); rel(61, "Asker", 3);
- emit gw->gatewayVoiceStateUpdate(Discord::VoiceState::fromJson({{"guild_id","100"},{"channel_id","112"},{"user_id","2"},{"session_id","a"},{"deaf",false},{"mute",false},{"self_deaf",false},{"self_mute",false},{"self_video",false},{"suppress",false}}));
- { QMenu m; UI::FriendActions::addUserActions(&m, &w, inst, Snowflake(61)); for (QAction *a : m.actions()) say("   menu: " + a->text()); m.actions().first()->trigger(); wait(800); } press("Accept");
+
+ Q_UNUSED(rel); Q_UNUSED(types); Q_UNUSED(name);
+ w.setWindowFlag(Qt::WindowStaysOnTopHint); w.show(); w.raise(); w.activateWindow(); wait(500);
+ auto list = [&](const QString &n) { say("[" + n + "] " + tree(tree1, tree1->rootIndex())); };
+ // frac: where on the row
+ auto at = [&](const QString &row, double frac) { auto x = find(tree1->rootIndex(), row); if (!x.isValid()) say("no row " + row); QRect r = tree1->visualRect(x); return tree1->viewport()->mapToGlobal(QPoint(r.left() + 40, r.top() + int(r.height() * frac))); };
+ auto drag = [&](const QString &n, const QString &a, const QString &b, double frac) { say("[" + n + "] " + a + " -> " + b); const QPoint p = at(a, 0.5), q = at(b, frac); bool over = false;
+  std::thread t([&] { SetCursorPos(p.x(), p.y()); Sleep(100); mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0); Sleep(100); for (int i = 1; i <= 10; i++) { SetCursorPos(p.x() + (q.x() - p.x()) * i / 10, p.y() + (q.y() - p.y()) * i / 10); Sleep(40); } SetCursorPos(q.x() + 1, q.y()); Sleep(700); mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0); Sleep(200); over = true; });
+  QTimer::singleShot(1000, &w, [&, n] { w.screen()->grabWindow(0, w.x(), w.y(), 500, 500).save("shot_" + n + ".png"); });
+  wait(1700); t.join(); wait(400); say(QString("   current=%1").arg(tree1->currentIndex().data().toString())); };
+ auto update = [&](QJsonObject c, int position) { c["position"] = position; c["guild_id"] = "100"; emit gw->gatewayChannelUpdate(Discord::ChannelUpdate::fromJson(c)); wait(200); };
+ list("start");
+ drag("off-drag", "Only text", "Talk", 0.1);
+ list("off");
+ onTree("Talk", ""); pick(rail->viewport(), rail->visualRect(rail->model()->index(1, 0)).center(), "server", "Drag to Rearrange Channels");
+ pick(rail->viewport(), rail->visualRect(rail->model()->index(1, 0)).center(), "server-again", "");
+ drag("click-category", "Talk", "Talk", 0.5); list("collapsed"); drag("click-category-2", "Talk", "Talk", 0.5); list("expanded");
+ drag("click-channel", "notes", "notes", 0.5);
+ drag("category-up", "Only text", "Talk", 0.1); update(ch(120,4,"Only text"), 110); update(ch(110,4,"Talk"), 120); list("category-moved");
+ drag("category-down", "Only text", "Meeting & more", 0.9);
+ drag("voice-down", "Lounge", "Meeting & more", 0.9);
+ drag("voice-out", "Lounge", "Stage", 0.1);
+ drag("text-to-other", "notes", "general", 0.1); update(ch(121,0,"notes",110), 111); update(ch(111,0,"general",110), 112); list("text-moved");
+ drag("text-to-empty", "notes", "Only text", 0.5);
+ drag("same-place", "general", "notes", 0.9);
+ { auto locked = ch(121,0,"notes",110); locked["permission_overwrites"] = QJsonArray{QJsonObject{{"id","100"},{"type",0},{"allow","0"},{"deny","1024"}}}; update(locked, 111); }
+ QTimer::singleShot(2100, &w, [&] { if (auto *b = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) { say("   asks: " + b->text()); b->grab().save("shot_asks.png"); for (auto *x : b->findChildren<QPushButton *>()) { say("   button " + x->text()); } for (auto *x : b->findChildren<QPushButton *>()) if (x->text().startsWith("Use")) { x->click(); return; } b->reject(); } else say("   doesn't ask"); });
+ drag("asks-permissions", "notes", "Only text", 0.5); wait(800);
  say("done"); return;
  }
  say("done"); }
