@@ -2,6 +2,8 @@
 
 #include <optional>
 
+#include <QHash>
+#include <QList>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 
@@ -26,6 +28,7 @@ public:
         Shown = 2,
     };
     void markMessageDeleted(Core::Snowflake messageId, Deletion deletion = Deletion::Hidden);
+    [[nodiscard]] QHash<Core::Snowflake, QList<Core::Snowflake>> getShownDeletedMessages(); // by channel
     void updateMessageContent(const Discord::Message &message);
     void updateReactionsJson(Core::Snowflake messageId, const QString &reactionsJson);
     QString getReactionsJson(Core::Snowflake messageId);
@@ -37,6 +40,7 @@ private:
     void loadAttachmentsForMessages(QList<Discord::Message> &messages, QSqlDatabase &db);
     Discord::Message readMessageFromQuery(const QSqlQuery &q);
 
+    Core::Snowflake accountId;
     UserRepository userRepository;
 };
 

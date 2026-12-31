@@ -2,6 +2,7 @@
 
 #include "Core/Logging.hpp"
 #include "Core/TokenStore.hpp"
+#include "DeletedMessages.hpp"
 
 namespace Acheron {
 namespace Storage {
@@ -130,6 +131,7 @@ QVector<Core::AccountInfo> AccountRepository::getAllAccounts()
 void AccountRepository::removeAccount(quint64 id)
 {
     Core::TokenStore::deleteToken(Core::Snowflake(id));
+    DeletedMessages::removeAll(Core::Snowflake(id));
 
     QSqlDatabase db = QSqlDatabase::database(DatabaseManager::PERSISTENT_CONN_NAME);
     QSqlQuery query(db);
