@@ -4,6 +4,7 @@
 #include <QJsonArray>
 
 #include "DatabaseManager.hpp"
+#include "DeletedMessages.hpp"
 #include "Transaction.hpp"
 
 #include "Core/Logging.hpp"
@@ -12,7 +13,7 @@ namespace Acheron {
 namespace Storage {
 
 MessageRepository::MessageRepository(Core::Snowflake accountId)
-    : BaseRepository(DatabaseManager::getCacheConnectionName(accountId)), userRepository(accountId)
+    : BaseRepository(DatabaseManager::getCacheConnectionName(accountId)), accountId(accountId), userRepository(accountId)
 {
 }
 
@@ -156,6 +157,22 @@ void MessageRepository::markMessageDeleted(Core::Snowflake messageId, Deletion d
     q.bindValue(":id", static_cast<qint64>(messageId));
 
     execLogged(q, "MessageRepository: Mark message deleted");
+    if (deletion == Deletion::Shown)
+        DeletedMessages::keep(db, accountId, messageId);
+}
+
+QHash<Core::Snowflake, QList<Core::Snowflake>> MessageRepository::getShownDeletedMessages()
+{
+    QHash<Core::Snowflake, QList<Core::Snowflake>> messages;
+    auto db = getDb();
+    QSqlQuery q(db);
+    q.prepare("SELECT channel_id, id FROM messages WHERE deleted = :deleted");
+    q.bindValue(":deleted", static_cast<int>(Deletion::Shown));
+    if (!execLogged(q, "MessageRepository: Get shown deleted messages"))
+        return messages;
+    while (q.next())
+        messages[Core::Snowflake(q.value(0).toLongLong())].append(Core::Snowflake(q.value(1).toLongLong()));
+    return messages;
 }
 
 void MessageRepository::updateMessageContent(const Discord::Message &message)

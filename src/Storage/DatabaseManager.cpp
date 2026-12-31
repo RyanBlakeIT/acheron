@@ -3,6 +3,7 @@
 #include <QSettings>
 
 #include "Core/Logging.hpp"
+#include "DeletedMessages.hpp"
 #include "VoiceHistory.hpp"
 
 namespace Acheron {
@@ -105,6 +106,7 @@ QString DatabaseManager::openCacheDatabase(Core::Snowflake accountId)
     }
 
     setupCacheTables(connName);
+    DeletedMessages::restore(db, accountId);
 
     return connName;
 }

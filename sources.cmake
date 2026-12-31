@@ -176,6 +176,7 @@ set(PROJECT_SOURCES
     src/Storage/BaseRepository.cpp
     src/Storage/Transaction.cpp
     src/Storage/VoiceHistory.cpp
+    src/Storage/DeletedMessages.cpp
     src/Storage/AccountRepository.cpp
     src/Storage/GuildRepository.cpp
     src/Storage/ChannelRepository.cpp
