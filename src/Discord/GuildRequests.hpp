@@ -198,6 +198,26 @@ struct ChannelEdit : Core::JsonUtils::JsonObject
     }
 };
 
+struct ChannelPosition
+{
+    Core::Snowflake id;
+    int position = 0;
+    std::optional<Core::Snowflake> newParentId; // an invalid one is outside of the categories
+    bool takeParentPermissions = false;
+
+    Core::OrderedJson toJson() const
+    {
+        Core::OrderedJson obj;
+        obj.insert("id", QString::number(id));
+        obj.insert("position", position);
+        if (newParentId) {
+            obj.insert("parent_id", newParentId->isValid() ? QJsonValue(QString::number(*newParentId)) : QJsonValue());
+            obj.insert("lock_permissions", takeParentPermissions);
+        }
+        return obj;
+    }
+};
+
 struct MemberSearchQuery
 {
     enum class Sort {

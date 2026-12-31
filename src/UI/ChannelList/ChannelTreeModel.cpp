@@ -1475,6 +1475,57 @@ void ChannelTreeModel::addChannel(const Discord::ChannelCreate &event, Snowflake
     }
 }
 
+QList<Discord::ChannelPosition> ChannelTreeModel::positionsAfterMove(Snowflake accountId, const ChannelMove &move)
+{
+    ChannelNode *moved = findChannelTreeNode(move.channelId, accountId);
+    ChannelNode *guild = moved ? findGuildNode(moved) : nullptr;
+    ChannelNode *parent = guild && move.parentId.isValid() ? findCategoryNode(move.parentId, guild) : guild;
+    if (!parent)
+        return {};
+
+    // the ones it's sorted with, also those that aren't shown
+    std::vector<ChannelNode *> order;
+    for (const auto &child : parent->children) {
+        if (child.get() != moved && ChannelNode::sortRank(child->type) == ChannelNode::sortRank(moved->type))
+            order.push_back(child.get());
+    }
+    std::stable_sort(order.begin(), order.end(), [](const ChannelNode *a, const ChannelNode *b) { return a->position != b->position ? a->position < b->position : a->id < b->id; });
+
+    QList<int> positions;
+    for (const ChannelNode *node : order)
+        positions.append(node->position);
+    const bool parentChanged = parent != moved->parent;
+    if (parentChanged)
+        positions.append(positions.isEmpty() ? 0 : positions.last() + 1);
+    else
+        positions.append(moved->position);
+    std::sort(positions.begin(), positions.end());
+    for (int i = 1; i < positions.size(); i++)
+        positions[i] = std::max(positions[i], positions[i - 1] + 1);
+
+    auto at = move.after ? order.end() : order.begin();
+    if (move.anchorId.isValid()) {
+        at = std::find_if(order.begin(), order.end(), [&](const ChannelNode *node) { return node->id == move.anchorId; });
+        if (at == order.end())
+            return {};
+        if (move.after)
+            ++at;
+    }
+    order.insert(at, moved);
+
+    QList<Discord::ChannelPosition> result;
+    for (int i = 0; i < positions.size(); i++) {
+        const bool changesParent = parentChanged && order[i] == moved;
+        if (order[i]->position == positions[i] && !changesParent)
+            continue;
+        Discord::ChannelPosition position{ order[i]->id, positions[i] };
+        if (changesParent)
+            position.newParentId = move.parentId;
+        result.append(position);
+    }
+    return result;
+}
+
 void ChannelTreeModel::updateChannel(const Discord::ChannelUpdate &update, Snowflake accountId)
 {
     const auto &channel = update.channel.get();
