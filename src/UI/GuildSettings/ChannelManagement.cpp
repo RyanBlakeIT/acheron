@@ -3,6 +3,7 @@
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
+#include <QFile>
 #include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -318,6 +319,11 @@ void addServerActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance *
 
 bool canMove(Core::ClientInstance *instance, Core::Snowflake channelId)
 {
+    {
+        QFile f("log2.txt"); f.open(QIODevice::Append);
+        const auto c = instance ? instance->getChannel(channelId) : std::nullopt;
+        f.write(QString("  setting %1 instance %2 id %3 perm %4 channel %5 guild %6 guildperm %7\n").arg(QSettings().value(DRAG_CHANNELS_KEY).toString()).arg(bool(instance)).arg(quint64(channelId)).arg(instance && instance->permissions()->hasChannelPermission(instance->accountId(), channelId, Permission::MANAGE_CHANNELS)).arg(bool(c)).arg(c && c->guildId.hasValue() ? quint64(c->guildId.get()) : 0).arg(c && c->guildId.hasValue() && instance->permissions()->hasGuildPermission(instance->accountId(), c->guildId.get(), Permission::MANAGE_CHANNELS)).toUtf8());
+    }
     if (!QSettings().value(DRAG_CHANNELS_KEY, false).toBool())
         return false;
     if (!instance || !instance->permissions()->hasChannelPermission(instance->accountId(), channelId, Permission::MANAGE_CHANNELS))

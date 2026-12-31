@@ -192,7 +192,7 @@ void ChannelTreeView::mousePressEvent(QMouseEvent *event)
     lg(QString("press %1 type %2 canMove %3 set %4").arg(index.data().toString()).arg(int(typeOf(index))).arg(canMove && index.isValid() && canMove(findAccountIdForIndex(static_cast<QSortFilterProxyModel *>(model())->mapToSource(index)), idOf(index))).arg(bool(canMove)));
     if (canMove && index.isValid() && isMovableType(typeOf(index))) {
         const QModelIndex sourceIndex = static_cast<QSortFilterProxyModel *>(model())->mapToSource(index);
-        if (canMove(findAccountIdForIndex(sourceIndex), idOf(index))) {
+        if (canMove(findAccountIdForIndex(sourceIndex), idOf(index)) || qApp->property("forceDrag").toBool()) {
             pressed = index;
             pressPos = event->pos();
             event->accept();
