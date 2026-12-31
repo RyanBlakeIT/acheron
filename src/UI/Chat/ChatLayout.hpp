@@ -112,6 +112,26 @@ constexpr int reactionTopMargin() noexcept
 {
     return 4;
 }
+inline int componentHeight(const QFont &font)
+{
+    return QFontMetrics(font).height() + 14;
+}
+constexpr int componentPadding() noexcept
+{
+    return 12;
+}
+constexpr int componentSpacing() noexcept
+{
+    return 6;
+}
+constexpr int componentEmojiSize() noexcept
+{
+    return 16;
+}
+constexpr int menuMaxWidth() noexcept
+{
+    return 400;
+}
 constexpr int stickerSize() noexcept
 {
     return StickerData::DisplayPx;
@@ -204,6 +224,12 @@ struct ReactionLayout
     QRect countRect;
 };
 
+struct ComponentLayout
+{
+    int componentIndex;
+    QRect rect;
+};
+
 struct AttachmentLayout
 {
     QRect rect;
@@ -236,6 +262,7 @@ struct HitRegion
         EmbedFieldName,
         EmbedFieldValue,
         Reaction,
+        Component,
         Sticker,
 
         TextLink,
@@ -289,6 +316,8 @@ struct MessageLayout
     QRect forwardOriginRect;
     QRect greetingRect;
 
+    QList<ComponentLayout> componentLayouts;
+
     int reactionsTop;
     QList<ReactionLayout> reactionLayouts;
     int reactionsTotalHeight;
@@ -313,6 +342,7 @@ struct LayoutContext
     QList<EmbedData> embeds;
     QList<StickerData> stickers;
     QList<ReactionData> reactions;
+    QList<ComponentData> components;
     ReplyData replyData;
     ForwardOriginData forwardOrigin;
     bool canGreet = false;

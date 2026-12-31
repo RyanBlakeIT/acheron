@@ -995,7 +995,37 @@ MessageLayout calculateMessageLayout(const LayoutContext &ctx)
         layout.hitRegions.append({ HitRegion::Kind::Greeting, layout.greetingRect, -1, -1, {} });
     }
 
-    layout.reactionsTop = layout.stickersTop + layout.stickersTotalHeight + forwardOriginHeight + greetingTotalHeight;
+    const int componentsTop = layout.stickersTop + layout.stickersTotalHeight + forwardOriginHeight + greetingTotalHeight;
+    int componentsTotalHeight = 0;
+    if (!ctx.components.isEmpty()) {
+        const QFontMetrics componentFm(ctx.font);
+        const int height = componentHeight(ctx.font);
+        int x = textLeft;
+        int y = componentsTop + componentSpacing();
+        for (int i = 0; i < ctx.components.size(); i++) {
+            const ComponentData &data = ctx.components[i];
+            int width = menuMaxWidth();
+            if (!data.component.isMenu()) {
+                const QString text = data.text();
+                width = 2 * componentPadding() + componentFm.horizontalAdvance(text);
+                if (data.component.emoji.hasValue())
+                    width += componentEmojiSize() + (text.isEmpty() ? 0 : componentSpacing());
+            }
+            width = std::min(width, textWidth);
+
+            const bool newRow = i > 0 && data.row != ctx.components[i - 1].row;
+            if (newRow || (x > textLeft && x + width > textLeft + textWidth)) {
+                x = textLeft;
+                y += height + componentSpacing();
+            }
+            layout.componentLayouts.append({ i, QRect(x, y, width, height) });
+            x += width + componentSpacing();
+        }
+        componentsTotalHeight = y + height - componentsTop;
+        totalHeight += componentsTotalHeight;
+    }
+
+    layout.reactionsTop = componentsTop + componentsTotalHeight;
     layout.reactionsTotalHeight = 0;
 
     if (!ctx.reactions.isEmpty()) {
@@ -1116,6 +1146,11 @@ MessageLayout calculateMessageLayout(const LayoutContext &ctx)
 
     for (const auto &sl : layout.stickerLayouts)
         layout.hitRegions.append({ HitRegion::Kind::Sticker, sl.rect, sl.stickerIndex, -1, {} });
+
+    for (const ComponentLayout &cl : layout.componentLayouts) {
+        if (ctx.components[cl.componentIndex].usable)
+            layout.hitRegions.append({ HitRegion::Kind::Component, cl.rect, cl.componentIndex });
+    }
 
     for (const auto &rl : layout.reactionLayouts)
         layout.hitRegions.append({ HitRegion::Kind::Reaction, rl.pillRect, rl.reactionIndex, -1, {} });
@@ -1269,6 +1304,7 @@ LayoutContext buildContext(const QModelIndex &index, const QFont &font, const QR
     ctx.embeds = index.data(ChatModel::EmbedsRole).value<QList<EmbedData>>();
     ctx.stickers = index.data(ChatModel::StickersRole).value<QList<StickerData>>();
     ctx.reactions = index.data(ChatModel::ReactionsRole).value<QList<ReactionData>>();
+    ctx.components = index.data(ChatModel::ComponentsRole).value<QList<ComponentData>>();
     ctx.isSystemMessage = index.data(ChatModel::IsSystemMessageRole).toBool();
     ctx.messageType = static_cast<Discord::MessageType>(index.data(ChatModel::MessageTypeRole).toInt());
     ctx.forwardOrigin = index.data(ChatModel::ForwardOriginRole).value<ForwardOriginData>();
