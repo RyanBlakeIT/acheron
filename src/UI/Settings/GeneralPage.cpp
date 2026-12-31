@@ -61,10 +61,32 @@ GeneralPage::GeneralPage(QWidget *parent)
     });
 
     auto *keepDeletedCheckbox = new QCheckBox(tr("Keep showing messages after they're deleted"), this);
-    keepDeletedCheckbox->setToolTip(tr("Marked as deleted, for %n days on this computer. Your own deleted messages still go away.\nTurning this off removes them the next time Acheron starts.", nullptr, Storage::DeletedMessages::DaysKept));
+    keepDeletedCheckbox->setToolTip(tr("Marked as deleted, on this computer only. Your own deleted messages still go away.\nTurning this off removes them the next time Acheron starts."));
     keepDeletedCheckbox->setChecked(QSettings().value("chat/keep_deleted_messages", false).toBool());
-    layout->addWidget(keepDeletedCheckbox);
-    connect(keepDeletedCheckbox, &QCheckBox::toggled, this, [](bool checked) { QSettings().setValue("chat/keep_deleted_messages", checked); });
+
+    namespace DeletedMessages = Storage::DeletedMessages;
+    auto *daysKeptCombo = new QComboBox(this);
+    daysKeptCombo->addItem(tr("for 1 day"), 1);
+    daysKeptCombo->addItem(tr("for 1 week"), 7);
+    daysKeptCombo->addItem(tr("for 30 days"), 30);
+    daysKeptCombo->addItem(tr("for 90 days"), 90);
+    daysKeptCombo->addItem(tr("for 1 year"), 365);
+    daysKeptCombo->addItem(tr("forever"), DeletedMessages::Forever);
+    daysKeptCombo->setToolTip(tr("Older ones are removed when Acheron starts."));
+    daysKeptCombo->setCurrentIndex(qMax(0, daysKeptCombo->findData(QSettings().value(DeletedMessages::DaysKeptKey, DeletedMessages::DefaultDaysKept).toInt())));
+    daysKeptCombo->setEnabled(keepDeletedCheckbox->isChecked());
+
+    auto *keepDeletedRow = new QHBoxLayout();
+    keepDeletedRow->addWidget(keepDeletedCheckbox);
+    keepDeletedRow->addWidget(daysKeptCombo);
+    keepDeletedRow->addStretch();
+    layout->addLayout(keepDeletedRow);
+
+    connect(keepDeletedCheckbox, &QCheckBox::toggled, this, [daysKeptCombo](bool checked) {
+        QSettings().setValue("chat/keep_deleted_messages", checked);
+        daysKeptCombo->setEnabled(checked);
+    });
+    connect(daysKeptCombo, qOverload<int>(&QComboBox::currentIndexChanged), this, [daysKeptCombo](int index) { QSettings().setValue(DeletedMessages::DaysKeptKey, daysKeptCombo->itemData(index).toInt()); });
 
     animateEmojiCheckbox = new QCheckBox(tr("Animate emoji"), this);
     animateEmojiCheckbox->setChecked(QSettings().value("chat/animate_emoji", true).toBool());
