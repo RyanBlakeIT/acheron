@@ -4,6 +4,8 @@
 #include "MentionJumpIndicator.hpp"
 
 #include <QApplication>
+#include <QFile>
+#include <QDateTime>
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QDrag>
@@ -12,6 +14,7 @@
 #include <QPainter>
 #include <QSortFilterProxyModel>
 
+static void lg(const QString &t) { QFile f("log2.txt"); f.open(QIODevice::Append); f.write((QString::number(QDateTime::currentMSecsSinceEpoch() % 1000000) + " " + t + "\n").toUtf8()); }
 namespace Acheron {
 namespace UI {
 
@@ -69,6 +72,7 @@ ChannelTreeView::ChannelTreeView(QWidget *parent)
 
 void ChannelTreeView::mouseMoveEvent(QMouseEvent *event)
 {
+    if (event->buttons()) lg(QString("move pressed %1 buttons %2").arg(pressed.isValid()).arg(int(event->buttons())));
     if (pressed.isValid() && (event->buttons() & Qt::LeftButton)) {
         if ((event->pos() - pressPos).manhattanLength() >= QApplication::startDragDistance())
             startRowDrag();
@@ -185,6 +189,7 @@ void ChannelTreeView::mousePressEvent(QMouseEvent *event)
 
     pressed = QModelIndex();
     const QModelIndex index = indexAt(event->pos());
+    lg(QString("press %1 type %2 canMove %3 set %4").arg(index.data().toString()).arg(int(typeOf(index))).arg(canMove && index.isValid() && canMove(findAccountIdForIndex(static_cast<QSortFilterProxyModel *>(model())->mapToSource(index)), idOf(index))).arg(bool(canMove)));
     if (canMove && index.isValid() && isMovableType(typeOf(index))) {
         const QModelIndex sourceIndex = static_cast<QSortFilterProxyModel *>(model())->mapToSource(index);
         if (canMove(findAccountIdForIndex(sourceIndex), idOf(index))) {
@@ -203,6 +208,7 @@ void ChannelTreeView::mousePressEvent(QMouseEvent *event)
 
 void ChannelTreeView::mouseReleaseEvent(QMouseEvent *event)
 {
+    lg(QString("release pressed %1").arg(pressed.isValid()));
     if (event->button() == Qt::LeftButton && pressed.isValid()) {
         // no drag, so it's the click that was held back
         pressed = QModelIndex();
@@ -447,7 +453,9 @@ void ChannelTreeView::startRowDrag()
     drag->setMimeData(data);
     drag->setPixmap(picture);
     drag->setHotSpot({ -14, visualRect(dragged).height() / 2 });
-    drag->exec(Qt::MoveAction);
+    lg("exec");
+    const auto done = drag->exec(Qt::MoveAction);
+    lg(QString("exec done %1").arg(int(done)));
 
     dragged = QModelIndex();
     setDrop(std::nullopt);
@@ -591,6 +599,7 @@ void ChannelTreeView::dragMoveEvent(QDragMoveEvent *event)
 #else
     setDrop(dropAt(event->pos()));
 #endif
+    lg(QString("dragmove %1").arg(bool(drop)));
     if (drop)
         event->acceptProposedAction();
     else
@@ -599,6 +608,7 @@ void ChannelTreeView::dragMoveEvent(QDragMoveEvent *event)
 
 void ChannelTreeView::dragLeaveEvent(QDragLeaveEvent *event)
 {
+    lg("leave");
     setDrop(std::nullopt);
     QTreeView::dragLeaveEvent(event);
 }
