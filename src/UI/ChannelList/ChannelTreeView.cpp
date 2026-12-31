@@ -37,9 +37,11 @@ static ChannelNode::Type typeOf(const QModelIndex &index)
     return static_cast<ChannelNode::Type>(index.data(ChannelTreeModel::TypeRole).toInt());
 }
 
-static Core::Snowflake idOf(const QModelIndex &index)
+static Core::Snowflake idOf(const QModelIndex &proxyIndex)
 {
-    return Core::Snowflake(index.data(ChannelTreeModel::IdRole).toULongLong());
+    // not from the proxy, whose SelectedRole has the same number
+    const QModelIndex sourceIndex = static_cast<const QSortFilterProxyModel *>(proxyIndex.model())->mapToSource(proxyIndex);
+    return Core::Snowflake(sourceIndex.data(ChannelTreeModel::IdRole).toULongLong());
 }
 
 static bool isMovableType(ChannelNode::Type type)
