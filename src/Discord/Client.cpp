@@ -2061,6 +2061,14 @@ void Client::modifyChannel(Snowflake channelId, const ChannelEdit &edit, ActionC
     httpClient->patch("/channels/" + QString::number(channelId), edit.toJson(), actionHandler("Saving a channel", std::move(callback)));
 }
 
+void Client::moveChannels(Snowflake guildId, const QList<ChannelPosition> &positions, ActionCallback callback)
+{
+    Core::OrderedJson::Array body;
+    for (const ChannelPosition &position : positions)
+        body.append(position.toJson());
+    httpClient->patch(guildEndpoint(guildId, "/channels"), body, actionHandler("Moving channels", std::move(callback)));
+}
+
 void Client::deleteChannel(Snowflake channelId, ActionCallback callback)
 {
     httpClient->delete_("/channels/" + QString::number(channelId), actionHandler("Deleting a channel", std::move(callback)));

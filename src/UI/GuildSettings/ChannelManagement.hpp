@@ -2,7 +2,10 @@
 
 #include <functional>
 
+#include <QList>
+
 #include "Core/Snowflake.hpp"
+#include "Discord/GuildRequests.hpp"
 
 class QMenu;
 class QWidget;
@@ -19,6 +22,8 @@ using ServerActions = std::function<void(QMenu *menu, Core::Snowflake accountId,
 using ChannelActions = std::function<void(QMenu *menu, Core::Snowflake accountId, Core::Snowflake channelId)>;
 
 void addServerActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance *instance, Core::Snowflake guildId);
+[[nodiscard]] bool canMove(Core::ClientInstance *instance, Core::Snowflake channelId);
+void move(QWidget *dialogParent, Core::ClientInstance *instance, Core::Snowflake guildId, QList<Discord::ChannelPosition> positions);
 void addChannelActions(QMenu *menu, QWidget *dialogParent, Core::ClientInstance *instance, Core::Snowflake channelId, int userLimit);
 
 } // namespace ChannelManagement
