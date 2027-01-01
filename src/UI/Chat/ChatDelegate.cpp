@@ -500,7 +500,8 @@ static void drawComponent(QPainter *painter, const QStyleOptionViewItem &option,
         const QPointF tip(inner.right() - 5, rect.center().y() + 3);
         painter->setBrush(Qt::NoBrush);
         painter->setPen(QPen(foreground, 1.5));
-        painter->drawPolyline(QPolygonF{ { tip.x() - 5, tip.y() - 5 }, tip, { tip.x() + 5, tip.y() - 5 } });
+        const QPointF arrow[] = { { tip.x() - 5, tip.y() - 5 }, tip, { tip.x() + 5, tip.y() - 5 } };
+        painter->drawPolyline(arrow, 3);
         painter->setPen(foreground);
         inner.setRight(inner.right() - 20);
     }

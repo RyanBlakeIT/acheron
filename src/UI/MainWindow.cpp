@@ -388,6 +388,10 @@ MainWindow::MainWindow(Session *session, QWidget *parent) : QMainWindow(parent),
 
     typingTracker = new TypingTracker(this);
     memberListModel = new MemberListModel(session->getImageManager(), this);
+    memberListModel->setOwnerLookup([this](Snowflake guildId) {
+        const auto guild = currentInstance ? currentInstance->getGuild(guildId) : std::nullopt;
+        return guild ? guild->ownerId.get() : Snowflake();
+    });
 
     channelListMode = (QSettings().value("ui/channelListMode", "classic").toString() == "classic") // fork: Classic by default
                               ? ChannelListMode::Classic
@@ -1192,6 +1196,8 @@ void MainWindow::setupPermanentConnections(Core::ClientInstance *instance)
         channelTreeModel->updateGuild(guild, instance->accountId());
         if (instance == currentInstance && chatModel->getActiveGuildId() == guild.id.get())
             chatModel->setCanGreet(canGreetIn(instance, chatModel->getActiveChannelId(), guild.id.get()));
+        if (instance == currentInstance)
+            memberListModel->refreshOwner(guild.id.get());
         if (railHasSelection && !railSelectedIsHome && railSelectedAccountId == instance->accountId() && railSelectedGuildId == guild.id.get())
             serverHeader->setTitle(guild.name, true);
     });
