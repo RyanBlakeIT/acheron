@@ -20,6 +20,7 @@
 #include "UI/ChannelList/ServerHeader.hpp"
 #include "UI/Chat/ChatView.hpp"
 #include "UI/Chat/ChatLayout.hpp"
+#include "UI/MemberList/MemberListModel.hpp"
 #include <QtSql>
 #include "UI/FriendActions.hpp"
 #include <QDateTimeEdit>
@@ -111,35 +112,14 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  auto name = [&](const QString &t) { if (auto *d = dialog()) d->findChild<QLineEdit *>()->setText(t); };
  auto rel = [&](int uid, const char *n, int type) { emit inst->discord()->relationshipAdded(Discord::Relationship::fromJson({{"id",QString::number(uid)},{"type",type},{"nickname",QJsonValue::Null},{"user",user(uid,n)},{"since","2026-12-29T01:00:00Z"}})); wait(200); };
 
- Q_UNUSED(rel); Q_UNUSED(types); Q_UNUSED(name); Q_UNUSED(onTree); Q_UNUSED(press); Q_UNUSED(pick);
- auto *view = w.findChild<UI::ChatView *>();
- emit rail->guildClicked(1000, 100); wait(300); tree1->setCurrentIndex(find(tree1->rootIndex(), "general")); wait(1500);
- auto bot = user(5, "cybermisfits.gg"); bot["bot"] = true;
- auto post = [&](const char *id, const QString &text, const QJsonArray &rows, int flags) { emit gw->gatewayMessageCreate(Discord::Message::fromJson({{"id",id},{"channel_id","111"},{"guild_id","100"},{"author",bot},{"application_id","5"},{"content",text},{"timestamp","2026-12-31T13:32:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",0},{"flags",flags},{"embeds",QJsonArray()},{"attachments",QJsonArray()},{"mentions",QJsonArray()},{"components",rows}})); wait(400); };
- auto button = [](int style, const char *label, const char *cid) { return QJsonObject{{"type",2},{"style",style},{"label",label},{"custom_id",cid}}; };
- auto row = [](QJsonArray c) { return QJsonObject{{"type",1},{"components",c}}; };
- post("7000000000001", QString::fromUtf8("\xF0\x9F\x94\x97 **Blue Team, connect your Discord**\nPress the button and I'll send you a private link."), {row({button(1, "Connect my Discord", "connect")})}, 0);
- auto off = button(2, "Disabled", "off"); off["disabled"] = true; auto emo = button(3, "Yes", "yes"); emo["emoji"] = QJsonObject{{"id",QJsonValue::Null},{"name",QString::fromUtf8("\xE2\x9C\x85")}};
- QJsonArray opts{QJsonObject{{"label","Available"},{"value","a"},{"description","I can play"}},QJsonObject{{"label","Late & maybe"},{"value","l"}},QJsonObject{{"label","Out"},{"value","o"}}};
- post("7000000000002", "All kinds", {row({emo, button(4, "No", "no"), button(2, "Maybe", "maybe"), off, QJsonObject{{"type",2},{"style",5},{"label","Open the site"},{"url","https://cybermisfits.gg/x"}}}), row({QJsonObject{{"type",3},{"custom_id","pick"},{"placeholder","Pick your answer"},{"options",opts}}}), row({QJsonObject{{"type",3},{"custom_id","many"},{"placeholder","Pick your days"},{"options",opts},{"min_values",1},{"max_values",2}}})}, 0);
- shoot("buttons");
- auto click = [&](const char *id, int which) { auto x = chat->index(chat->rowForMessage(Snowflake(QString(id).toULongLong())), 0); view->scrollTo(x); auto r = UI::ChatLayout::resolveLayout(view, x); if (which >= r.layout.componentLayouts.size()) { say("no component"); return; } const QPoint p = r.layout.componentLayouts[which].rect.center(); say(QString("click '%1' usable=%2").arg(r.ctx.components[which].text()).arg(r.ctx.components[which].usable));
-  for (auto t : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) { QMouseEvent e(t, p, view->viewport()->mapToGlobal(p), Qt::LeftButton, t == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier); QApplication::sendEvent(view->viewport(), &e); } };
- auto usable = [&](const char *id) { auto l = chat->index(chat->rowForMessage(Snowflake(QString(id).toULongLong())), 0).data(UI::ChatModel::ComponentsRole).value<QList<ComponentData>>(); QStringList t; for (auto &c : l) t << c.text() + "=" + QString::number(c.usable); say("   usable: " + t.join(", ")); };
- QString nonce; auto spy = QObject::connect(inst->interactions(), &Interactions::waitingChanged, [&](Snowflake id) { say(QString("   waiting %1 = %2").arg(quint64(id)).arg(inst->interactions()->isWaiting(id))); });
- auto answer = [&](Discord::InteractionAnswer::Kind k) { Discord::InteractionAnswer a; a.kind = k; a.nonce = lastNonce; emit gw->gatewayInteractionAnswer(a); wait(300); if (auto *b = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) { say("   box: " + b->windowTitle() + " / " + b->text()); b->accept(); wait(100); } };
- using K = Discord::InteractionAnswer::Kind;
- click("7000000000001", 0); wait(500); usable("7000000000001"); shoot("waiting"); click("7000000000001", 0); wait(300); answer(K::Success); usable("7000000000001");
- post("7000000000003", "Only you can see this. Here's your private link:", {row({QJsonObject{{"type",2},{"style",5},{"label","Sign in"},{"url","https://cybermisfits.gg/link"}}})}, 64);
- click("7000000000001", 0); wait(500); answer(K::Failure);
- click("7000000000001", 0); wait(500); answer(K::Form);
- click("7000000000002", 3); wait(300);
- click("7000000000002", 4); wait(300); if (auto *d = QApplication::activeModalWidget()) { d->grab().save("shot_link.png"); for (auto *l : d->findChildren<QLabel *>()) say("   dialog: " + l->text()); d->close(); wait(100); }
- click("7000000000002", 5); wait(300); if (auto *m = qobject_cast<QMenu *>(QApplication::activePopupWidget())) { m->grab().save("shot_menu.png"); auto *a = m->actions()[1]; say("   picks " + a->text()); m->close(); a->trigger(); } else say("no menu"); wait(500); answer(K::Success);
- click("7000000000002", 6); wait(300); if (auto *d = QApplication::activeModalWidget()) { auto *l = d->findChild<QListWidget *>(); auto *ok = d->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok); say(QString("   ok with 0: %1").arg(ok->isEnabled())); for (int i = 0; i < 3; i++) { l->item(i)->setCheckState(Qt::Checked); say(QString("   ok with %1: %2").arg(i + 1).arg(ok->isEnabled())); } l->item(0)->setCheckState(Qt::Unchecked); d->grab().save("shot_many.png"); ok->click(); } else say("no popup"); wait(500); answer(K::Success);
- { auto u = Discord::Message::fromJson({{"id","7000000000001"},{"channel_id","111"},{"content","Connected!"},{"components",QJsonArray()}}); emit gw->gatewayMessageUpdate(u); wait(400); usable("7000000000001"); }
- tree1->setCurrentIndex(find(tree1->rootIndex(), "notes")); wait(500); tree1->setCurrentIndex(find(tree1->rootIndex(), "general")); wait(1000); usable("7000000000002"); shoot("end");
- QObject::disconnect(spy);
+ Q_UNUSED(rel); Q_UNUSED(types); Q_UNUSED(name); Q_UNUSED(onTree); Q_UNUSED(press); Q_UNUSED(pick); Q_UNUSED(chat);
+ emit rail->guildClicked(1000, 100); wait(300); tree1->setCurrentIndex(find(tree1->rootIndex(), "general")); wait(800);
+ auto item = [&](int id, const char *n) { return QJsonObject{{"member",QJsonObject{{"user",user(id,n)},{"roles",QJsonArray()},{"nick",QJsonValue::Null},{"avatar",QJsonValue::Null},{"joined_at","2024-01-01T00:00:00Z"},{"deaf",false},{"mute",false},{"flags",0},{"presence",QJsonObject{{"user",QJsonObject{{"id",QString::number(id)}}},{"status","online"},{"activities",id == 1000 ? QJsonArray{QJsonObject{{"type",0},{"name","Counter-Strike 2"},{"id","x"},{"created_at",1}}} : QJsonArray()},{"client_status",QJsonObject{{"desktop","online"}}}}}}}}; };
+ auto sync = [&](const char *g) { emit inst->discord()->guildMemberListUpdate(Discord::GuildMemberListUpdate::fromJson({{"guild_id",g},{"id","everyone"},{"member_count",4},{"online_count",4},{"groups",QJsonArray{QJsonObject{{"id","online"},{"count",4}}}},{"ops",QJsonArray{QJsonObject{{"op","SYNC"},{"range",QJsonArray{0,99}},{"items",QJsonArray{QJsonObject{{"group",QJsonObject{{"id","online"},{"count",4}}}},item(2,"Ann"),item(1000,"Me"),item(77,"Somebody with a really long name that is cut off"),item(3,"Bob")}}}}}})); wait(500); };
+ auto owners = [&](const QString &n) { QStringList t; auto *m = members->model(); for (int i = 0; i < m->rowCount(); i++) { auto x = m->index(i, 0); t << x.data(UI::MemberListModel::UsernameRole).toString().left(12) + (x.data(UI::MemberListModel::IsOwnerRole).toBool() ? "(owner)" : "") + x.data(Qt::ToolTipRole).toString(); } say("[" + n + "] " + t.join(" | ")); w.grab().save("shot_" + n + ".png"); };
+ members->setVisible(true); sync("100"); owners("first");
+ { auto g = Discord::Guild(*inst->getGuild(Snowflake(100))); g.ownerId = Snowflake(3); emit inst->discord()->guildUpdated(g); wait(400); owners("new-owner"); }
+ emit rail->guildClicked(1000, 200); wait(300); tree1->setCurrentIndex(find(tree1->rootIndex(), "hello")); wait(800); sync("200"); owners("second");
  say("done"); return;
  }
  say("done"); }
