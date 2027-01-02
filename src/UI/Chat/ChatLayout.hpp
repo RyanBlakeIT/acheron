@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QTextLayout>
 #include <QFont>
 #include <QRect>
 #include <QPoint>
@@ -386,7 +387,7 @@ struct LayoutContext
 
 const char *systemMessageIcon(Discord::MessageType type);
 
-QFont pollQuestionFont(const QFont &font);
+int layOutPollQuestion(QTextLayout &question, const QFont &font, int width); // its height
 QString pollActionText(const PollData &poll);
 
 bool embedHasVideoArea(const EmbedData &embed);
