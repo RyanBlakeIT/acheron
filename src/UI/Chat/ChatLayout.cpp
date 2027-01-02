@@ -9,6 +9,8 @@
 #include "Core/Theme/Manager.hpp"
 #include "Core/Theme/Tokens.hpp"
 
+#include <QTextLayout>
+#include <QtMath>
 #include <QCoreApplication>
 #include <QFontInfo>
 #include <QPainter>
@@ -762,11 +764,24 @@ QString greetingText()
     return QCoreApplication::translate("ChatLayout", "Wave to say hi!");
 }
 
-QFont pollQuestionFont(const QFont &font)
+int layOutPollQuestion(QTextLayout &question, const QFont &font, int width)
 {
     QFont bold = font;
     bold.setBold(true);
-    return bold;
+    question.setFont(bold);
+    QTextOption option;
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    question.setTextOption(option);
+
+    qreal height = 0;
+    question.beginLayout();
+    for (QTextLine line = question.createLine(); line.isValid(); line = question.createLine()) {
+        line.setLineWidth(width);
+        line.setPosition({ 0, height });
+        height += line.height();
+    }
+    question.endLayout();
+    return qCeil(height);
 }
 
 QString pollActionText(const PollData &poll)
@@ -786,7 +801,8 @@ static PollLayout calculatePollLayout(const PollData &data, const QFont &font, i
     const int innerWidth = std::max(width - 2 * pollPadding(), 10);
 
     int y = top + pollPadding();
-    const int questionHeight = QFontMetrics(pollQuestionFont(font)).boundingRect(QRect(0, 0, innerWidth, 10000), Qt::TextWordWrap | Qt::TextWrapAnywhere, data.poll.question).height();
+    QTextLayout question(data.poll.question);
+    const int questionHeight = layOutPollQuestion(question, font, innerWidth);
     layout.questionRect = QRect(innerLeft, y, innerWidth, questionHeight);
     y += questionHeight + 2;
     layout.hintRect = QRect(innerLeft, y, innerWidth, fm.height());

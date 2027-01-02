@@ -18,6 +18,7 @@
 #include "UI/Chat/MediaTarget.hpp"
 #include "UI/Chat/VideoControls.hpp"
 
+#include <QTextLayout>
 #include <QPainterPath>
 #include <QDateTime>
 #include <QCoreApplication>
@@ -598,8 +599,9 @@ static void drawPoll(QPainter *painter, const QStyleOptionViewItem &option, cons
     painter->drawRoundedRect(QRectF(layout.cardRect).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
 
     painter->setPen(option.palette.text().color());
-    painter->setFont(ChatLayout::pollQuestionFont(option.font));
-    painter->drawText(layout.questionRect, Qt::TextWordWrap | Qt::TextWrapAnywhere, data.poll.question);
+    QTextLayout question(data.poll.question);
+    ChatLayout::layOutPollQuestion(question, option.font, layout.questionRect.width());
+    question.draw(painter, layout.questionRect.topLeft());
 
     const QColor muted = option.palette.placeholderText().color();
     painter->setFont(option.font);
