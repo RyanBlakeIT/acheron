@@ -523,6 +523,29 @@ void ChatView::mouseReleaseEvent(QMouseEvent *event)
             useComponent(resolved.ctx.messageId, resolved.ctx.components[region->index].component, region->rect);
         break;
 
+    case Kind::PollAnswer:
+        if (!hasTextSelection()) {
+            const Discord::Poll &poll = resolved.ctx.poll.poll;
+            const int answerId = poll.answers[region->index].id;
+            QList<int> chosen = poll.ownAnswers();
+            if (!chosen.removeOne(answerId)) {
+                if (!poll.allowsMultiple)
+                    chosen.clear();
+                chosen.append(answerId);
+            }
+            emit pollVoted(resolved.ctx.messageId, chosen);
+        }
+        break;
+
+    case Kind::PollAction:
+        if (hasTextSelection())
+            break;
+        if (!resolved.ctx.poll.poll.ownAnswers().isEmpty())
+            emit pollVoted(resolved.ctx.messageId, {});
+        else if (auto *chatModel = qobject_cast<ChatModel *>(model()))
+            chatModel->togglePollResults(resolved.ctx.messageId);
+        break;
+
     case Kind::Reaction: {
         if (hasTextSelection())
             break;
@@ -1623,11 +1646,16 @@ void ChatView::addMessageMenuItems(QMenu &menu, const QModelIndex &index, const 
         addMessageAction(menu, MessageActionBar::Action::Forward, messageId);
 
     if (isOwnMessage && !index.data(ChatModel::IsSystemMessageRole).toBool() &&
-        !index.data(ChatModel::IsForwardedRole).toBool()) {
+        !index.data(ChatModel::IsForwardedRole).toBool() && !resolved.ctx.poll.isPresent) {
         QAction *editAction = menu.addAction(tr("Edit Message"));
         connect(editAction, &QAction::triggered, this, [this, index]() {
             startInlineEdit(index);
         });
+    }
+
+    if (isOwnMessage && resolved.ctx.poll.isPresent && resolved.ctx.poll.usable) {
+        QAction *endAction = menu.addAction(tr("End Poll Now"));
+        connect(endAction, &QAction::triggered, this, [this, messageId]() { emit endPollRequested(messageId); });
     }
 
     if (canDeleteMessage(index))
@@ -1858,7 +1886,7 @@ void ChatView::editLastOwnMessage()
             continue;
         if (index.data(ChatModel::IsSystemMessageRole).toBool())
             continue;
-        if (index.data(ChatModel::IsForwardedRole).toBool())
+        if (index.data(ChatModel::IsForwardedRole).toBool() || index.data(ChatModel::PollRole).isValid())
             continue;
         startInlineEdit(index);
         return;

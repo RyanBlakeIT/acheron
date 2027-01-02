@@ -230,6 +230,10 @@ private:
     void ackPinsIfUnread();
     void showPinFailure(Core::Snowflake channelId, int errorCode, const QString &errorMessage);
     void showInteractionProblem(const QString &text);
+    void createPoll();
+    void startSlowModeCooldown(Core::Snowflake channelId);
+    void updatePollsAllowed(Core::Snowflake channelId, bool isDm);
+    void showPollFailure(const QString &error);
     void showThreadReopenFailure(Core::Snowflake threadId, Discord::Client::ThreadReopenResult result);
     void offerUnpinRetry(Core::Snowflake channelId, Core::Snowflake messageId);
 

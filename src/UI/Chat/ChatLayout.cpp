@@ -762,6 +762,49 @@ QString greetingText()
     return QCoreApplication::translate("ChatLayout", "Wave to say hi!");
 }
 
+QFont pollQuestionFont(const QFont &font)
+{
+    QFont bold = font;
+    bold.setBold(true);
+    return bold;
+}
+
+QString pollActionText(const PollData &poll)
+{
+    if (!poll.usable)
+        return {};
+    if (!poll.poll.ownAnswers().isEmpty())
+        return QCoreApplication::translate("ChatLayout", "Remove Vote");
+    return poll.showsResults ? QCoreApplication::translate("ChatLayout", "Hide Results") : QCoreApplication::translate("ChatLayout", "Show Results");
+}
+
+static PollLayout calculatePollLayout(const PollData &data, const QFont &font, int left, int top, int width)
+{
+    PollLayout layout;
+    const QFontMetrics fm(font);
+    const int innerLeft = left + pollPadding();
+    const int innerWidth = std::max(width - 2 * pollPadding(), 10);
+
+    int y = top + pollPadding();
+    const int questionHeight = QFontMetrics(pollQuestionFont(font)).boundingRect(QRect(0, 0, innerWidth, 10000), Qt::TextWordWrap | Qt::TextWrapAnywhere, data.poll.question).height();
+    layout.questionRect = QRect(innerLeft, y, innerWidth, questionHeight);
+    y += questionHeight + 2;
+    layout.hintRect = QRect(innerLeft, y, innerWidth, fm.height());
+    y += fm.height() + pollSpacing();
+
+    const int answerHeight = fm.height() + 16;
+    for (int i = 0; i < data.poll.answers.size(); i++) {
+        layout.answerRects.append(QRect(innerLeft, y, innerWidth, answerHeight));
+        y += answerHeight + pollSpacing();
+    }
+
+    layout.footerRect = QRect(innerLeft, y, innerWidth, fm.height());
+    const int actionWidth = std::min(fm.horizontalAdvance(pollActionText(data)), innerWidth);
+    layout.actionRect = QRect(innerLeft + innerWidth - actionWidth, y, actionWidth, fm.height());
+    layout.cardRect = QRect(left, top, width, y + fm.height() + pollPadding() - top);
+    return layout;
+}
+
 MessageLayout calculateMessageLayout(const LayoutContext &ctx)
 {
     MessageLayout layout = {};
@@ -1025,7 +1068,15 @@ MessageLayout calculateMessageLayout(const LayoutContext &ctx)
         totalHeight += componentsTotalHeight;
     }
 
-    layout.reactionsTop = componentsTop + componentsTotalHeight;
+    const int pollTop = componentsTop + componentsTotalHeight;
+    int pollTotalHeight = 0;
+    if (ctx.poll.isPresent) {
+        layout.pollLayout = calculatePollLayout(ctx.poll, ctx.font, textLeft, pollTop + pollSpacing(), std::min(pollMaxWidth(), textWidth));
+        pollTotalHeight = layout.pollLayout.cardRect.bottom() + 1 - pollTop;
+        totalHeight += pollTotalHeight;
+    }
+
+    layout.reactionsTop = pollTop + pollTotalHeight;
     layout.reactionsTotalHeight = 0;
 
     if (!ctx.reactions.isEmpty()) {
@@ -1150,6 +1201,12 @@ MessageLayout calculateMessageLayout(const LayoutContext &ctx)
     for (const ComponentLayout &cl : layout.componentLayouts) {
         if (ctx.components[cl.componentIndex].usable)
             layout.hitRegions.append({ HitRegion::Kind::Component, cl.rect, cl.componentIndex });
+    }
+
+    if (ctx.poll.isPresent && ctx.poll.usable) {
+        for (int i = 0; i < layout.pollLayout.answerRects.size(); i++)
+            layout.hitRegions.append({ HitRegion::Kind::PollAnswer, layout.pollLayout.answerRects[i], i, -1, {} });
+        layout.hitRegions.append({ HitRegion::Kind::PollAction, layout.pollLayout.actionRect, -1, -1, {} });
     }
 
     for (const auto &rl : layout.reactionLayouts)
@@ -1305,6 +1362,7 @@ LayoutContext buildContext(const QModelIndex &index, const QFont &font, const QR
     ctx.stickers = index.data(ChatModel::StickersRole).value<QList<StickerData>>();
     ctx.reactions = index.data(ChatModel::ReactionsRole).value<QList<ReactionData>>();
     ctx.components = index.data(ChatModel::ComponentsRole).value<QList<ComponentData>>();
+    ctx.poll = index.data(ChatModel::PollRole).value<PollData>();
     ctx.isSystemMessage = index.data(ChatModel::IsSystemMessageRole).toBool();
     ctx.messageType = static_cast<Discord::MessageType>(index.data(ChatModel::MessageTypeRole).toInt());
     ctx.forwardOrigin = index.data(ChatModel::ForwardOriginRole).value<ForwardOriginData>();

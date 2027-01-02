@@ -30,6 +30,7 @@ public:
     void markMessageDeleted(Core::Snowflake messageId, Deletion deletion = Deletion::Hidden);
     [[nodiscard]] QHash<Core::Snowflake, QList<Core::Snowflake>> getShownDeletedMessages(); // by channel
     void updateMessageContent(const Discord::Message &message);
+    void updatePoll(Core::Snowflake messageId, const Discord::Poll &poll);
     void updateReactionsJson(Core::Snowflake messageId, const QString &reactionsJson);
     QString getReactionsJson(Core::Snowflake messageId);
     std::optional<Discord::Message> getMessage(Core::Snowflake messageId);

@@ -66,6 +66,8 @@ public:
     using ReactionLocation = Discord::Client::ReactionLocation;
     void addReaction(Snowflake channelId, Snowflake messageId, const Discord::Emoji &emoji, bool isBurst, ReactionLocation location);
     void removeReaction(Snowflake channelId, Snowflake messageId, const Discord::Emoji &emoji, bool isBurst, ReactionLocation location);
+    void votePoll(Snowflake channelId, Snowflake messageId, const QList<int> &answerIds);
+    void endPoll(Snowflake channelId, Snowflake messageId);
     void removeReactionOf(Snowflake reactorId, Snowflake channelId, const ReactionRef &reaction);
 
     // the rest is read from the database again when it's needed
@@ -85,6 +87,8 @@ signals:
     void reactionRejected(Acheron::Core::MessageManager::ReactionRejection reason);
     void reactionsChanged(Core::Snowflake messageId);
     void uncachedReactionsChanged(Core::Snowflake messageId, const QList<Discord::Reaction> &reactions);
+    void pollChanged(Core::Snowflake messageId, const Discord::Poll &poll);
+    void pollFailed(const QString &error);
     void messagesReceived(const MessageRequestResult &result);
     void messageErrored(const QString &nonce);
     void messageDeleted(Core::Snowflake channelId, Core::Snowflake messageId);
@@ -102,6 +106,7 @@ public slots:
     void onReactionRemove(const Discord::MessageReactionRemove &event);
     void onReactionRemoveAll(const Discord::MessageReactionRemoveAll &event);
     void onReactionRemoveEmoji(const Discord::MessageReactionRemoveEmoji &event);
+    void onPollVote(const Discord::MessagePollVote &event);
 
 private:
     using LoadType = Discord::Client::MessageLoadType;
@@ -119,6 +124,7 @@ private:
     void emitReactionUpdate(Discord::Message &msg);
     [[nodiscard]] bool keepAsDeleted(Snowflake channelId, Snowflake messageId);
     void addKeptMessages(QList<Discord::Message> &sortedMessages, Snowflake channelId, Snowflake upTo);
+    void updatePoll(Snowflake messageId, const std::function<bool(Discord::Poll &)> &mutate);
 
     struct ReactionChange
     {

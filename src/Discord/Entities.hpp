@@ -1,10 +1,12 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <QString>
 #include <QStringList>
 #include <QColor>
+#include <QDateTime>
 #include <QImage>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -1126,6 +1128,166 @@ struct EmbedAuthor : Core::JsonUtils::JsonObject
     }
 };
 
+struct PollAnswer : Core::JsonUtils::JsonObject
+{
+    int id = 0;
+    QString text;
+    Field<Emoji, true> emoji;
+    int votes = 0;
+    bool mine = false;
+
+    static PollAnswer fromJson(const QJsonObject &obj)
+    {
+        const QJsonObject media = obj.value("poll_media").toObject();
+        PollAnswer answer;
+        answer.id = obj.value("answer_id").toInt();
+        answer.text = media.value("text").toString();
+        get(media, "emoji", answer.emoji);
+        return answer;
+    }
+
+    [[nodiscard]] QJsonObject toJson() const
+    {
+        QJsonObject media{ { "text", text } };
+        if (emoji.hasValue()) {
+            media["emoji"] = QJsonObject{
+                { "id", emoji->isUnicode() ? QJsonValue() : QJsonValue(emoji->id->toString()) },
+                { "name", emoji->name.get() },
+                { "animated", emoji->isAnimated() },
+            };
+        }
+        return { { "answer_id", id }, { "poll_media", media } };
+    }
+};
+
+struct Poll : Core::JsonUtils::JsonObject
+{
+    QString question;
+    QList<PollAnswer> answers;
+    QDateTime expiry;
+    bool allowsMultiple = false;
+    bool hasResults = false; // otherwise the votes aren't known
+    bool isFinal = false;
+
+    static Poll fromJson(const QJsonObject &obj)
+    {
+        Poll poll;
+        poll.question = obj.value("question").toObject().value("text").toString();
+        poll.expiry = QDateTime::fromString(obj.value("expiry").toString(), Qt::ISODateWithMs);
+        poll.allowsMultiple = obj.value("allow_multiselect").toBool();
+        for (const QJsonValue &value : obj.value("answers").toArray())
+            poll.answers.append(PollAnswer::fromJson(value.toObject()));
+
+        const QJsonValue results = obj.value("results");
+        poll.hasResults = results.isObject();
+        poll.isFinal = results.toObject().value("is_finalized").toBool();
+        for (const QJsonValue &value : results.toObject().value("answer_counts").toArray()) {
+            const QJsonObject count = value.toObject();
+            if (PollAnswer *answer = poll.answerWithId(count.value("id").toInt())) {
+                answer->votes = count.value("count").toInt();
+                answer->mine = count.value("me_voted").toBool();
+            }
+        }
+        return poll;
+    }
+
+    [[nodiscard]] QString toJson() const
+    {
+        QJsonArray answersJson;
+        QJsonArray counts;
+        for (const PollAnswer &answer : answers) {
+            answersJson.append(answer.toJson());
+            counts.append(QJsonObject{ { "id", answer.id }, { "count", answer.votes }, { "me_voted", answer.mine } });
+        }
+        QJsonObject obj{
+            { "question", QJsonObject{ { "text", question } } },
+            { "answers", answersJson },
+            { "expiry", expiry.toString(Qt::ISODateWithMs) },
+            { "allow_multiselect", allowsMultiple },
+        };
+        if (hasResults)
+            obj["results"] = QJsonObject{ { "is_finalized", isFinal }, { "answer_counts", counts } };
+        return QString::fromUtf8(QJsonDocument(obj).toJson(QJsonDocument::Compact));
+    }
+
+    PollAnswer *answerWithId(int id)
+    {
+        for (PollAnswer &answer : answers) {
+            if (answer.id == id)
+                return &answer;
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] bool isOver() const { return isFinal || (expiry.isValid() && expiry <= QDateTime::currentDateTimeUtc()); }
+
+    [[nodiscard]] int totalVotes() const
+    {
+        int total = 0;
+        for (const PollAnswer &answer : answers)
+            total += answer.votes;
+        return total;
+    }
+
+    [[nodiscard]] QList<int> ownAnswers() const
+    {
+        QList<int> ids;
+        for (const PollAnswer &answer : answers) {
+            if (answer.mine)
+                ids.append(answer.id);
+        }
+        return ids;
+    }
+
+    // whether that changed anything
+    bool setVote(int answerId, bool votes, bool isMe)
+    {
+        PollAnswer *answer = answerWithId(answerId);
+        if (!answer || (isMe && answer->mine == votes))
+            return false;
+        if (isMe)
+            answer->mine = votes;
+        answer->votes = qMax(0, answer->votes + (votes ? 1 : -1));
+        hasResults = true;
+        return true;
+    }
+
+    // updates are the same for everyone, so they don't say what this user voted for
+    void keepOwnVotesOf(const Poll &before)
+    {
+        for (const PollAnswer &old : before.answers) {
+            if (PollAnswer *answer = answerWithId(old.id)) {
+                answer->mine = answer->mine || old.mine;
+                if (!hasResults)
+                    answer->votes = old.votes;
+            }
+        }
+        hasResults = hasResults || before.hasResults;
+    }
+};
+
+struct PollCreate
+{
+    QString question;
+    QStringList answers;
+    int hours = 24;
+    bool allowsMultiple = false;
+
+    [[nodiscard]] QJsonObject toJson() const
+    {
+        QJsonArray answersJson;
+        for (const QString &answer : answers)
+            answersJson.append(QJsonObject{ { "poll_media", QJsonObject{ { "text", answer } } } });
+        return {
+            { "question", QJsonObject{ { "text", question } } },
+            { "answers", answersJson },
+            { "duration", hours },
+            { "allow_multiselect", allowsMultiple },
+            { "layout_type", 1 },
+        };
+    }
+};
+
 struct EmbedField : Core::JsonUtils::JsonObject
 {
     Field<QString> name;
@@ -1488,6 +1650,8 @@ struct Message : Core::JsonUtils::JsonObject
     bool contentSpoilersALink = false;
     QString replyPreviewCached;
     QString embedsJson;
+    std::optional<Poll> poll;
+
     QString reactionsJson;
     QString stickersJson;
     QString componentsJson;
@@ -1589,6 +1753,8 @@ struct Message : Core::JsonUtils::JsonObject
         }
 
         message.embedsJson = compactArrayJson(obj, "embeds");
+        if (obj.value("poll").isObject())
+            message.poll = Poll::fromJson(obj.value("poll").toObject());
         message.reactionsJson = compactArrayJson(obj, "reactions");
         message.stickersJson = compactArrayJson(obj, "sticker_items");
         get(obj, "application_id", message.applicationId);
@@ -1653,6 +1819,13 @@ struct Message : Core::JsonUtils::JsonObject
         if (present.contains(QStringLiteral("components"))) {
             componentRows = update.componentRows;
             componentsJson = update.componentsJson;
+        }
+
+        if (update.poll) {
+            Poll next = *update.poll;
+            if (poll)
+                next.keepOwnVotesOf(*poll);
+            poll = next;
         }
     }
 };
