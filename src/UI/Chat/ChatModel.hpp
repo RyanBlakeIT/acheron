@@ -320,6 +320,7 @@ public:
     [[nodiscard]] int rowForMessage(Snowflake messageId) const;
     void setInteractionWaiting(std::function<bool(Snowflake messageId)> isWaiting);
     void refreshComponents(Snowflake messageId);
+    void setReactions(Snowflake messageId, const QList<Discord::Reaction> &reactions);
     [[nodiscard]] const QVector<Discord::Message> &messagesOldestFirst() const { return messages; }
     [[nodiscard]] Snowflake getActiveChannelId() const;
     [[nodiscard]] Snowflake getActiveGuildId() const;

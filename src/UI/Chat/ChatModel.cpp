@@ -1097,6 +1097,14 @@ int ChatModel::firstRowAfter(Snowflake messageId) const
     const auto it = std::upper_bound(messages.cbegin(), messages.cend(), messageId,
                                      [](Snowflake id, const Discord::Message &msg) { return id < msg.id.get(); });
     return it == messages.cend() ? -1 : static_cast<int>(it - messages.cbegin());
+void ChatModel::setReactions(Snowflake messageId, const QList<Discord::Reaction> &reactions)
+{
+    const int row = rowForMessage(messageId);
+    if (row < 0)
+        return;
+    messages[row].reactions = reactions;
+    sizeCache.remove(messageId);
+    emit dataChanged(index(row, 0), index(row, 0), { ReactionsRole, CachedSizeRole });
 }
 
 int ChatModel::rowForMessage(Snowflake messageId) const
