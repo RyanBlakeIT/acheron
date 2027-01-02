@@ -33,9 +33,9 @@ void MessageRepository::saveMessages(const QList<Discord::Message> &messages, QS
     qMsg.prepare(R"(
         INSERT OR REPLACE INTO messages
 		(id, channel_id, author_id, content, timestamp, edited_timestamp, type, flags, embeds, reactions, stickers, deleted,
-		 referenced_message_id, reference_type, reference_channel_id, reference_guild_id, snapshot, context_only, pinned, webhook_id, application_id, components, poll)
+		 referenced_message_id, reference_type, reference_channel_id, reference_guild_id, snapshot, context_only, pinned, webhook_id, application_id, components, poll, recipient_id)
 		VALUES (:id, :channel_id, :author_id, :content, :timestamp, :edited_timestamp, :type, :flags, :embeds, :reactions, :stickers, 0,
-		        :ref_msg_id, :ref_type, :ref_channel_id, :ref_guild_id, :snapshot, 0, :pinned, :webhook_id, :application_id, :components, :poll)
+		        :ref_msg_id, :ref_type, :ref_channel_id, :ref_guild_id, :snapshot, 0, :pinned, :webhook_id, :application_id, :components, :poll, :recipient_id)
     )");
 
     QSqlQuery qAtt(db);
@@ -68,6 +68,9 @@ void MessageRepository::saveMessages(const QList<Discord::Message> &messages, QS
 
         qMsg.bindValue(":poll", message.poll ? QVariant(message.poll->toJson()) : QVariant());
 
+        const Discord::User *recipient = message.addedOrRemovedUser();
+        qMsg.bindValue(":recipient_id", recipient ? QVariant(static_cast<qint64>(recipient->id.get())) : QVariant());
+
         if (message.referencedMessage) {
             qMsg.bindValue(":ref_msg_id", static_cast<qint64>(message.referencedMessage->id.get()));
             referencedMessages.append(*message.referencedMessage);
@@ -92,6 +95,8 @@ void MessageRepository::saveMessages(const QList<Discord::Message> &messages, QS
         execLogged(qMsg, "MessageRepository: Save messages");
 
         userRepository.saveUser(message.author.get(), db);
+        if (recipient)
+            userRepository.saveUser(*recipient, db);
 
         if (message.attachments.hasValue()) {
             for (const auto &att : *message.attachments) {
@@ -252,7 +257,7 @@ std::optional<Discord::Message> MessageRepository::getMessage(Core::Snowflake me
 			   rm.id, rm.channel_id, rm.author_id, rm.content, rm.timestamp, rm.edited_timestamp, rm.type, rm.flags, rm.embeds,
 			   ru.id, ru.username, ru.global_name, ru.avatar, ru.bot,
 			   m.reference_type, m.reference_channel_id, m.reference_guild_id, m.snapshot, rm.reference_type, rm.snapshot,
-			   m.stickers, rm.stickers, m.pinned, m.webhook_id, rm.webhook_id, m.deleted, m.application_id, m.components, m.poll
+			   m.stickers, rm.stickers, m.pinned, m.webhook_id, rm.webhook_id, m.deleted, m.application_id, m.components, m.poll, m.recipient_id
 		FROM messages m
 		INNER JOIN users u ON m.author_id = u.id
 		LEFT JOIN messages rm ON m.referenced_message_id = rm.id
@@ -282,7 +287,7 @@ QList<Discord::Message> MessageRepository::getMessagesInRange(Core::Snowflake ch
 			   rm.id, rm.channel_id, rm.author_id, rm.content, rm.timestamp, rm.edited_timestamp, rm.type, rm.flags, rm.embeds,
 			   ru.id, ru.username, ru.global_name, ru.avatar, ru.bot,
 			   m.reference_type, m.reference_channel_id, m.reference_guild_id, m.snapshot, rm.reference_type, rm.snapshot,
-			   m.stickers, rm.stickers, m.pinned, m.webhook_id, rm.webhook_id, m.deleted, m.application_id, m.components, m.poll
+			   m.stickers, rm.stickers, m.pinned, m.webhook_id, rm.webhook_id, m.deleted, m.application_id, m.components, m.poll, m.recipient_id
 		FROM messages m
 		INNER JOIN users u ON m.author_id = u.id
 		LEFT JOIN messages rm ON m.referenced_message_id = rm.id
@@ -361,7 +366,7 @@ Discord::Message MessageRepository::readMessageFromQuery(const QSqlQuery &q)
     // Columns 36-37: m.stickers, rm.stickers
     // Column 38: m.pinned
     // Columns 39-40: m.webhook_id, rm.webhook_id
-    // Columns 41-44: m.deleted, m.application_id, m.components, m.poll
+    // Columns 41-45: m.deleted, m.application_id, m.components, m.poll, m.recipient_id
 
     Discord::Message message;
     message.id = static_cast<Core::Snowflake>(q.value(0).toLongLong());
@@ -379,6 +384,11 @@ Discord::Message MessageRepository::readMessageFromQuery(const QSqlQuery &q)
     message.isDeleted = q.value(41).toInt() == static_cast<int>(Deletion::Shown);
     if (!q.value(39).isNull())
         message.webhookId = static_cast<Core::Snowflake>(q.value(39).toLongLong());
+    if (!q.value(45).isNull()) {
+        Discord::MentionedUser recipient;
+        recipient.id = static_cast<Core::Snowflake>(q.value(45).toLongLong());
+        message.mentions = QList<Discord::MentionedUser>{ recipient };
+    }
     if (!q.value(42).isNull())
         message.applicationId = static_cast<Core::Snowflake>(q.value(42).toLongLong());
     readComponents(message, q.value(43).toString());

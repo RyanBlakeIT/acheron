@@ -244,6 +244,7 @@ void DatabaseManager::setupCacheTables(const QString &connName)
 	        "application_id" INTEGER,
 	        "components" TEXT,
 	        "poll" TEXT,
+	        "recipient_id" INTEGER,
 	        PRIMARY KEY("id")
         );
     )");
