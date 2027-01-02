@@ -243,6 +243,7 @@ void DatabaseManager::setupCacheTables(const QString &connName)
 	        "webhook_id" INTEGER,
 	        "application_id" INTEGER,
 	        "components" TEXT,
+	        "poll" TEXT,
 	        PRIMARY KEY("id")
         );
     )");

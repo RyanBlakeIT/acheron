@@ -57,6 +57,24 @@ static QString resolveUserJoinMessage(const Discord::Message &msg, const QString
     }
 }
 
+static QString pollResultText(const Discord::Message &msg, const QString &author)
+{
+    QHash<QString, QString> fields;
+    if (msg.embeds.hasValue() && !msg.embeds->isEmpty() && msg.embeds->first().fields.hasValue()) {
+        for (const Discord::EmbedField &field : *msg.embeds->first().fields)
+            fields.insert(field.name, field.value);
+    }
+
+    QString text = author + QStringLiteral("'s poll ") + fields.value("poll_question_text") + QStringLiteral(" has closed.");
+    const int total = fields.value("total_votes").toInt();
+    if (total == 0)
+        return text + QStringLiteral(" Nobody voted.");
+    if (!fields.contains("victor_answer_id"))
+        return text + QStringLiteral(" It was a tie.");
+    const QString winner = (fields.value("victor_answer_emoji_id").isEmpty() ? fields.value("victor_answer_emoji_name") + QLatin1Char(' ') : QString()) + fields.value("victor_answer_text");
+    return text + QStringLiteral(" %1 won with %2% of the votes.").arg(winner.trimmed()).arg(qRound(100.0 * fields.value("victor_answer_votes").toInt() / total));
+}
+
 static std::optional<QString> systemMessageText(const Discord::Message &msg, const std::function<QString()> &authorName)
 {
     switch (static_cast<Discord::MessageType>(msg.type.get())) {
@@ -64,6 +82,8 @@ static std::optional<QString> systemMessageText(const Discord::Message &msg, con
         return authorName() + QStringLiteral(" started a call.");
     case Discord::MessageType::USER_JOIN:
         return resolveUserJoinMessage(msg, authorName());
+    case Discord::MessageType::POLL_RESULT:
+        return pollResultText(msg, authorName());
     default:
         return std::nullopt;
     }
@@ -828,6 +848,60 @@ void MessageManager::updateReactions(Snowflake messageId, const std::function<bo
 
     if (mutate(*msg.reactions))
         emitReactionUpdate(msg);
+}
+
+void MessageManager::updatePoll(Snowflake messageId, const std::function<bool(Discord::Poll &)> &mutate)
+{
+    Discord::Message *cached = messageCache.object(messageId);
+    std::optional<Discord::Poll> poll;
+    if (cached)
+        poll = cached->poll;
+    else if (const auto stored = repo.getMessage(messageId))
+        poll = stored->poll;
+
+    if (!poll || !mutate(*poll))
+        return;
+    if (cached)
+        cached->poll = poll;
+    repo.updatePoll(messageId, *poll);
+    emit pollChanged(messageId, *poll);
+}
+
+void MessageManager::onPollVote(const Discord::MessagePollVote &event)
+{
+    const bool isMe = event.userId.get() == client->getMe().id.get();
+    updatePoll(event.messageId, [&](Discord::Poll &poll) { return poll.setVote(event.answerId, event.added, isMe); });
+}
+
+void MessageManager::votePoll(Snowflake channelId, Snowflake messageId, const QList<int> &answerIds)
+{
+    const auto setOwnAnswers = [this, messageId](const QList<int> &ids) {
+        QList<int> before;
+        updatePoll(messageId, [&](Discord::Poll &poll) {
+            before = poll.ownAnswers();
+            bool changed = false;
+            for (const Discord::PollAnswer &answer : QList<Discord::PollAnswer>(poll.answers))
+                changed = poll.setVote(answer.id, ids.contains(answer.id), true) || changed;
+            return changed;
+        });
+        return before;
+    };
+
+    const QList<int> before = setOwnAnswers(answerIds);
+    client->votePoll(channelId, messageId, answerIds, [self = QPointer<MessageManager>(this), setOwnAnswers, before](const Result<void> &result) {
+        if (result.success() || !self)
+            return;
+        setOwnAnswers(before);
+        emit self->pollFailed(result.error);
+    });
+}
+
+void MessageManager::endPoll(Snowflake channelId, Snowflake messageId)
+{
+    client->endPoll(channelId, messageId, [self = QPointer<MessageManager>(this)](const Result<void> &result) {
+        if (!result.success() && self)
+            emit self->pollFailed(result.error);
+    });
 }
 
 void MessageManager::onReactionAdd(const Discord::MessageReactionAdd &event)

@@ -137,6 +137,15 @@ struct ComponentData
     [[nodiscard]] QString text() const;
 };
 
+struct PollData
+{
+    Discord::Poll poll;
+    QList<QPixmap> emojiPixmaps; // of its answers
+    bool isPresent = false;
+    bool usable = false;
+    bool showsResults = false;
+};
+
 struct StickerData
 {
     static constexpr int DisplayPx = 160;
@@ -270,6 +279,7 @@ public:
         ReplyDataRole,
         ReactionsRole,
         ComponentsRole,
+        PollRole,
         IsSystemMessageRole,
         MessageTypeRole,
         IsForwardedRole,
@@ -321,6 +331,8 @@ public:
     void setInteractionWaiting(std::function<bool(Snowflake messageId)> isWaiting);
     void refreshComponents(Snowflake messageId);
     void setReactions(Snowflake messageId, const QList<Discord::Reaction> &reactions);
+    void setPoll(Snowflake messageId, const Discord::Poll &poll);
+    void togglePollResults(Snowflake messageId);
     [[nodiscard]] const QVector<Discord::Message> &messagesOldestFirst() const { return messages; }
     [[nodiscard]] Snowflake getActiveChannelId() const;
     [[nodiscard]] Snowflake getActiveGuildId() const;
@@ -392,6 +404,7 @@ private:
     bool canGreet = false;
     QSet<Core::Snowflake> greetedMessages;
     std::function<bool(Snowflake)> interactionWaiting;
+    QSet<Snowflake> shownPollResults; // before voting
     mutable QHash<Snowflake, QSize> sizeCache;
     mutable QHash<Snowflake, QList<EmbedData>> embedCache;
     mutable QHash<Snowflake, ForwardOriginData> forwardOriginCache;
@@ -457,3 +470,4 @@ Q_DECLARE_METATYPE(QList<Acheron::StickerData>)
 Q_DECLARE_METATYPE(Acheron::ReactionData)
 Q_DECLARE_METATYPE(QList<Acheron::ReactionData>)
 Q_DECLARE_METATYPE(QList<Acheron::ComponentData>)
+Q_DECLARE_METATYPE(Acheron::PollData)

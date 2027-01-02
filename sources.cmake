@@ -148,6 +148,7 @@ set(PROJECT_SOURCES
     src/UI/Dialogs/ConfirmPopup.cpp
     src/UI/Dialogs/ForwardPopup.cpp
     src/UI/Dialogs/ComponentOptionsPopup.cpp
+    src/UI/Dialogs/CreatePollPopup.cpp
     src/UI/Dialogs/CustomStatusPopup.cpp
     src/UI/Dialogs/ReactionsPopup.cpp
     src/UI/Dialogs/UserProfilePopup.cpp

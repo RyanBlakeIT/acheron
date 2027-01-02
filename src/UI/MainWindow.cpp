@@ -72,6 +72,7 @@
 #include "Dialogs/ConfirmPopup.hpp"
 #include "FriendActions.hpp"
 #include "Requests/RequestsPage.hpp"
+#include "Dialogs/CreatePollPopup.hpp"
 #include "Dialogs/CustomStatusPopup.hpp"
 #include "Dialogs/UserProfilePopup.hpp"
 #include "ScheduledMessages/ScheduleTime.hpp"
@@ -601,6 +602,7 @@ void MainWindow::applyChannelChrome(Core::ClientInstance *instance, Core::Snowfl
     // voice channels cannot hold threads, and the official header has no pins button for them
     setChannelToolbarTargets(isDm || isVoice ? Snowflake::Invalid : (isThread ? threadParentId : channelId), isVoice ? Snowflake::Invalid : channelId);
     showChannelTopic(instance, channelId);
+    updatePollsAllowed(isThread ? threadParentId : channelId, isDm);
 
     if (isDm) {
         messageInput->setEnabled(true);
@@ -832,6 +834,8 @@ void MainWindow::switchActiveInstance(Core::ClientInstance *newInstance)
     connect(msgs, &MessageManager::messagesReceived, chatModel, &ChatModel::handleIncomingMessages);
     connect(msgs, &MessageManager::messageErrored, chatModel, &ChatModel::handleMessageErrored);
     connect(msgs, &MessageManager::uncachedReactionsChanged, chatModel, &ChatModel::setReactions);
+    connect(msgs, &MessageManager::pollChanged, chatModel, &ChatModel::setPoll);
+    connect(msgs, &MessageManager::pollFailed, this, &MainWindow::showPollFailure);
     connect(msgs, &MessageManager::messageDeleted, chatModel, &ChatModel::handleMessageDeleted);
     connect(msgs, &MessageManager::messageKeptAsDeleted, chatModel, &ChatModel::handleMessageKeptAsDeleted);
     connect(msgs, &MessageManager::attachmentUploadProgress, chatModel, &ChatModel::handleUploadProgress);
@@ -1062,6 +1066,7 @@ void MainWindow::openForumPost(Core::Snowflake threadId, Core::Snowflake guildId
     bool canSend = currentInstance->permissions()->hasChannelPermission(userId, currentForumId, Discord::Permission::SEND_MESSAGES_IN_THREADS);
     messageInput->setEnabled(canSend);
     messageInput->setSendBlocked(false);
+    updatePollsAllowed(currentForumId, false);
     messageInput->setMaxUploadSize(currentInstance->discord()->getMaxUploadSize(threadId));
     messageInput->setPlaceholder(canSend ? tr("Message this post")
                                          : tr("You do not have permission to send messages"));
@@ -2174,6 +2179,15 @@ void MainWindow::setupUi()
             currentInstance->interactions()->use(chatModel->messagesOldestFirst()[row], chatModel->getActiveGuildId(), component, values);
     });
 
+    connect(messageInput, &MessageInput::pollRequested, this, &MainWindow::createPoll);
+    connect(chatView, &ChatView::pollVoted, this, [this](Snowflake messageId, const QList<int> &answerIds) {
+        if (currentInstance)
+            currentInstance->messages()->votePoll(chatModel->getActiveChannelId(), messageId, answerIds);
+    });
+    connect(chatView, &ChatView::endPollRequested, this, [this](Snowflake messageId) {
+        if (currentInstance)
+            currentInstance->messages()->endPoll(chatModel->getActiveChannelId(), messageId);
+    });
     connect(chatView, &ChatView::reactorsRequested, this, &MainWindow::openReactors);
     chatView->setReactionTooltip([this](const Core::ReactionRef &reaction, int reactionCount) {
         return currentInstance ? reactionTooltip(currentInstance, chatModel->getActiveChannelId(), chatModel->getActiveGuildId(), reaction, reactionCount) : QString();
@@ -4001,6 +4015,7 @@ void MainWindow::onChannelPermissionsChanged(Core::Snowflake channelId)
     bool onCooldown = rateLimit > 0 && !canBypass && slowModeIndicator->isOnCooldown(channelId);
     messageInput->setEnabled(canSend);
     messageInput->setSendBlocked(onCooldown);
+    updatePollsAllowed(channelId, false);
     chatView->setCanPinMessages(canPin);
     chatView->setCanManageMessages(canManage);
     chatView->setCanAddReactions(canAddReactionsIn(currentInstance, channelId, chatModel->getActiveGuildId()));
@@ -4375,7 +4390,12 @@ bool MainWindow::sendFromChatInput(const QString &text, const QList<Core::Pendin
     if (!chatModel->isAtLatest())
         chatView->jumpToPresent();
     currentInstance->messages()->sendMessage(channelId, text, replyTo, messageInput->replyMentionsAuthor(), attachments);
+    startSlowModeCooldown(channelId);
+    return true;
+}
 
+void MainWindow::startSlowModeCooldown(Snowflake channelId)
+{
     int rateLimit = currentInstance->getChannelRateLimit(channelId);
     Snowflake userId = currentInstance->accountId();
     bool canBypass = currentInstance->permissions()->hasChannelPermission(
@@ -4385,7 +4405,40 @@ bool MainWindow::sendFromChatInput(const QString &text, const QList<Core::Pendin
         messageInput->setSendBlocked(true);
         messageInput->setPlaceholder("Slowmode is active");
     }
-    return true;
+}
+
+void MainWindow::updatePollsAllowed(Snowflake channelId, bool isDm)
+{
+    messageInput->setPollsAllowed(isDm || (currentInstance && currentInstance->permissions()->hasChannelPermission(currentInstance->accountId(), channelId, Discord::Permission::SEND_POLLS)));
+}
+
+void MainWindow::createPoll()
+{
+    if (!currentInstance || !chatModel->getActiveChannelId().isValid() || messageInput->isSendBlocked())
+        return;
+
+    auto *popup = new CreatePollPopup(this);
+    popup->setAttribute(Qt::WA_DeleteOnClose);
+    connect(popup, &QDialog::accepted, currentInstance, [this, popup, instance = currentInstance, channelId = chatModel->getActiveChannelId()]() {
+        instance->discord()->sendPoll(channelId, popup->poll(), [self = QPointer<MainWindow>(this)](const Core::Result<void> &result) {
+            if (!result.success() && self)
+                self->showPollFailure(result.error);
+        });
+        if (instance == currentInstance && channelId == chatModel->getActiveChannelId()) {
+            if (!chatModel->isAtLatest())
+                chatView->jumpToPresent();
+            startSlowModeCooldown(channelId);
+        }
+    });
+    popup->open();
+}
+
+void MainWindow::showPollFailure(const QString &error)
+{
+    auto *box = new QMessageBox(QMessageBox::Warning, tr("Poll"), error, QMessageBox::Ok, this);
+    box->setTextFormat(Qt::PlainText);
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->open();
 }
 
 void MainWindow::showFavoriteGifLimit()

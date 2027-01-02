@@ -29,8 +29,6 @@ constexpr int MaxTextEditHeight = 200;
 constexpr int PickerButtonSize = 28;
 constexpr int PickerButtonIconSize = 20;
 constexpr int PickerButtonGap = 4;
-constexpr int PickerButtonCount = 3;
-constexpr int PickerButtonsWidth = PickerButtonCount * (PickerButtonSize + PickerButtonGap);
 
 QToolButton *makePickerButton(const char *iconName, const QString &toolTip, QWidget *parent)
 {
@@ -61,7 +59,8 @@ ChatTextEdit::ChatTextEdit(QWidget *parent) : QTextEdit(parent)
     scheduleMenuButton = makePickerButton(Core::Theme::Icons::Name::Clock, tr("Schedule message"), this);
     gifPickerButton = makePickerButton(Core::Theme::Icons::Name::ImagePlay, tr("Open GIF picker"), this);
     emojiPickerButton = makePickerButton(Core::Theme::Icons::Name::Smile, tr("Select emoji"), this);
-    setViewportMargins(0, 0, PickerButtonsWidth, 0);
+    pollCreateButton = makePickerButton(Core::Theme::Icons::Name::ChartColumn, tr("Create a poll"), this);
+    updatePickerButtons();
 }
 
 void ChatTextEdit::resizeEvent(QResizeEvent *e)
@@ -75,7 +74,9 @@ void ChatTextEdit::positionPickerButtons()
     const int left = viewport()->geometry().right() + 1 + PickerButtonGap;
     const int top = (heightForContent(fontMetrics().lineSpacing()) - PickerButtonSize) / 2;
     int x = left;
-    for (QToolButton *button : { scheduleMenuButton, gifPickerButton, emojiPickerButton }) {
+    for (QToolButton *button : { scheduleMenuButton, pollCreateButton, gifPickerButton, emojiPickerButton }) {
+        if (button->isHidden())
+            continue;
         button->move(x, top);
         x += PickerButtonSize + PickerButtonGap;
     }
@@ -97,9 +98,26 @@ void ChatTextEdit::changeEvent(QEvent *e)
         return;
 
     scheduleMenuButton->setVisible(isEnabled());
+    updatePickerButtons();
+}
+
+void ChatTextEdit::setPollsAllowed(bool allowed)
+{
+    pollsAllowed = allowed;
+    updatePickerButtons();
+}
+
+void ChatTextEdit::updatePickerButtons()
+{
+    pollCreateButton->setVisible(isEnabled() && pollsAllowed);
     gifPickerButton->setVisible(isEnabled());
     emojiPickerButton->setVisible(isEnabled());
-    setViewportMargins(0, 0, isEnabled() ? PickerButtonsWidth : 0, 0);
+
+    int width = 0;
+    for (const QToolButton *button : { scheduleMenuButton, pollCreateButton, gifPickerButton, emojiPickerButton })
+        width += button->isHidden() ? 0 : PickerButtonSize + PickerButtonGap;
+    setViewportMargins(0, 0, width, 0);
+    positionPickerButtons();
 }
 
 void ChatTextEdit::keyPressEvent(QKeyEvent *e)
@@ -220,6 +238,7 @@ MessageInput::MessageInput(QWidget *parent) : QWidget(parent)
         const QToolButton *button = textEdit->scheduleButton();
         emit scheduleMenuRequested(QRect(button->mapToGlobal(QPoint(0, 0)), button->size()));
     });
+    connect(textEdit->pollButton(), &QToolButton::clicked, this, &MessageInput::pollRequested);
 
     connect(textEdit, &ChatTextEdit::escapePressed, this, [this]() {
         clearReplyTarget();
@@ -363,6 +382,11 @@ void MessageInput::updateReplyMentionButton()
 void MessageInput::setSendBlocked(bool blocked)
 {
     sendBlocked = blocked;
+}
+
+void MessageInput::setPollsAllowed(bool allowed)
+{
+    textEdit->setPollsAllowed(allowed);
 }
 
 void MessageInput::insertText(const QString &text)
