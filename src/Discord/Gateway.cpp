@@ -299,6 +299,12 @@ void Gateway::handleDispatch(const Inbound &data)
     case GatewayEvent::MESSAGE_REACTION_REMOVE_EMOJI:
         handleMessageReactionRemoveEmoji(data);
         break;
+    case GatewayEvent::MESSAGE_POLL_VOTE_ADD:
+        handleMessagePollVote(data, true);
+        break;
+    case GatewayEvent::MESSAGE_POLL_VOTE_REMOVE:
+        handleMessagePollVote(data, false);
+        break;
     case GatewayEvent::USER_GUILD_SETTINGS_UPDATE:
         handleUserGuildSettingsUpdate(data);
         break;
@@ -665,6 +671,14 @@ void Gateway::handleMessageReactionRemoveEmoji(const Inbound &data)
     MessageReactionRemoveEmoji event = data.getData<MessageReactionRemoveEmoji>();
 
     emit gatewayMessageReactionRemoveEmoji(event);
+}
+
+void Gateway::handleMessagePollVote(const Inbound &data, bool added)
+{
+    MessagePollVote event = data.getData<MessagePollVote>();
+    event.added = added;
+
+    emit gatewayMessagePollVote(event);
 }
 
 void Gateway::handleUserGuildSettingsUpdate(const Inbound &data)

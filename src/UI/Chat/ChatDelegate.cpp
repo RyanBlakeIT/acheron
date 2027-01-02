@@ -18,6 +18,10 @@
 #include "UI/Chat/MediaTarget.hpp"
 #include "UI/Chat/VideoControls.hpp"
 
+#include <QTextLayout>
+#include <QPainterPath>
+#include <QDateTime>
+#include <QCoreApplication>
 #include <QCache>
 
 #include <algorithm>
@@ -404,6 +408,112 @@ static void paintMediaTarget(QPainter *painter,
         drawUploadProgress(painter, barRect, target.uploadSent, target.uploadTotal, option.palette);
     }
 
+    painter->restore();
+}
+
+static QString pollTimeText(const Discord::Poll &poll)
+{
+    if (poll.isOver() || !poll.expiry.isValid())
+        return QCoreApplication::translate("ChatDelegate", "Poll closed");
+    const qint64 minutes = QDateTime::currentDateTimeUtc().secsTo(poll.expiry) / 60;
+    if (minutes >= 48 * 60)
+        return QCoreApplication::translate("ChatDelegate", "%1d left").arg(minutes / (24 * 60));
+    if (minutes >= 60)
+        return QCoreApplication::translate("ChatDelegate", "%1h left").arg(minutes / 60);
+    return QCoreApplication::translate("ChatDelegate", "%1m left").arg(qMax<qint64>(minutes, 1));
+}
+
+static void drawPollAnswer(QPainter *painter, const QStyleOptionViewItem &option, const PollData &data, int index, const QRect &rect)
+{
+    const Discord::PollAnswer &answer = data.poll.answers[index];
+    const int total = data.poll.totalVotes();
+    const QColor winnerColor(0x24, 0x80, 0x46);
+    bool isWinner = !data.usable && answer.votes > 0;
+    for (const Discord::PollAnswer &other : data.poll.answers)
+        isWinner = isWinner && other.votes <= answer.votes;
+    const QColor accent = isWinner ? winnerColor : option.palette.highlight().color();
+
+    QPainterPath shape;
+    shape.addRoundedRect(QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+    painter->fillPath(shape, option.palette.button());
+    if (data.showsResults && total > 0) {
+        QColor fill = accent;
+        fill.setAlphaF(0.35f);
+        painter->save();
+        painter->setClipPath(shape, Qt::IntersectClip);
+        painter->fillRect(QRectF(rect.left(), rect.top(), rect.width() * static_cast<qreal>(answer.votes) / total, rect.height()), fill);
+        painter->restore();
+    }
+    painter->setBrush(Qt::NoBrush);
+    painter->setPen(QPen(answer.mine ? accent : option.palette.mid().color(), answer.mine ? 1.5 : 1));
+    painter->drawPath(shape);
+
+    QRect inner = rect.adjusted(ChatLayout::pollPadding(), 0, -ChatLayout::pollPadding(), 0);
+    painter->setPen(option.palette.buttonText().color());
+    if (answer.emoji.hasValue()) {
+        const int size = ChatLayout::pollEmojiSize();
+        const QRect emojiRect(inner.left(), rect.top() + (rect.height() - size) / 2, size, size);
+        if (!answer.emoji->isUnicode()) {
+            if (!data.emojiPixmaps[index].isNull())
+                painter->drawPixmap(emojiRect, data.emojiPixmaps[index]);
+        } else {
+            QFont emojiFont = option.font;
+            emojiFont.setPixelSize(size - 3);
+            painter->setFont(emojiFont);
+            painter->drawText(emojiRect, Qt::AlignCenter | Qt::TextDontClip, answer.emoji->name.get());
+        }
+        inner.setLeft(emojiRect.right() + 1 + ChatLayout::pollSpacing());
+    }
+
+    const QFontMetrics fm(option.font);
+    painter->setFont(option.font);
+    if (data.showsResults) {
+        const int percent = total > 0 ? qRound(100.0 * answer.votes / total) : 0;
+        const QString result = (answer.mine ? QStringLiteral("\u2713  ") : QString()) + QStringLiteral("%1  %2%").arg(answer.votes).arg(percent);
+        painter->drawText(inner, Qt::AlignRight | Qt::AlignVCenter, result);
+        inner.setRight(inner.right() - fm.horizontalAdvance(result) - ChatLayout::pollSpacing());
+    } else {
+        const qreal size = 14;
+        const QRectF mark(inner.right() - size, rect.top() + (rect.height() - size) / 2, size, size);
+        painter->setPen(QPen(option.palette.placeholderText().color(), 1.5));
+        if (data.poll.allowsMultiple)
+            painter->drawRoundedRect(mark, 3, 3);
+        else
+            painter->drawEllipse(mark);
+        painter->setPen(option.palette.buttonText().color());
+        inner.setRight(static_cast<int>(mark.left()) - ChatLayout::pollSpacing());
+    }
+    painter->drawText(inner, Qt::AlignLeft | Qt::AlignVCenter, fm.elidedText(answer.text, Qt::ElideRight, inner.width()));
+}
+
+static void drawPoll(QPainter *painter, const QStyleOptionViewItem &option, const PollData &data, const ChatLayout::PollLayout &layout)
+{
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing, true);
+    painter->setPen(option.palette.mid().color());
+    painter->setBrush(option.palette.alternateBase());
+    painter->drawRoundedRect(QRectF(layout.cardRect).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8);
+
+    painter->setPen(option.palette.text().color());
+    QTextLayout question(data.poll.question);
+    ChatLayout::layOutPollQuestion(question, option.font, layout.questionRect.width());
+    question.draw(painter, layout.questionRect.topLeft());
+
+    const QColor muted = option.palette.placeholderText().color();
+    painter->setFont(option.font);
+    painter->setPen(muted);
+    painter->drawText(layout.hintRect, Qt::AlignLeft | Qt::AlignVCenter,
+                      data.poll.allowsMultiple ? QCoreApplication::translate("ChatDelegate", "Select one or more answers") : QCoreApplication::translate("ChatDelegate", "Select one answer"));
+
+    for (int i = 0; i < layout.answerRects.size(); i++)
+        drawPollAnswer(painter, option, data, i, layout.answerRects[i]);
+
+    const int votes = data.poll.totalVotes();
+    const QString votesText = votes == 1 ? QCoreApplication::translate("ChatDelegate", "1 vote") : QCoreApplication::translate("ChatDelegate", "%1 votes").arg(votes);
+    painter->setPen(muted);
+    painter->drawText(layout.footerRect, Qt::AlignLeft | Qt::AlignVCenter, votesText + QStringLiteral("  \u2022  ") + pollTimeText(data.poll));
+    painter->setPen(option.palette.link().color());
+    painter->drawText(layout.actionRect, Qt::AlignRight | Qt::AlignVCenter, ChatLayout::pollActionText(data));
     painter->restore();
 }
 
@@ -1000,6 +1110,9 @@ void ChatDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option,
                           Qt::AlignLeft | Qt::AlignVCenter,
                           originFm.elidedText(ctx.forwardOrigin.text, Qt::ElideRight, textRect.width()));
     }
+
+    if (ctx.poll.isPresent)
+        drawPoll(painter, option, ctx.poll, layout.pollLayout);
 
     QList<ReactionData> reactions = ctx.reactions;
 

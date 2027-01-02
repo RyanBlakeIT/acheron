@@ -192,6 +192,7 @@ Client::Client(const QString &token, const QString &gatewayUrl, const QString &b
     connect(gateway, &Gateway::gatewayMessageReactionRemove, this, &Client::messageReactionRemove);
     connect(gateway, &Gateway::gatewayMessageReactionRemoveAll, this, &Client::messageReactionRemoveAll);
     connect(gateway, &Gateway::gatewayMessageReactionRemoveEmoji, this, &Client::messageReactionRemoveEmoji);
+    connect(gateway, &Gateway::gatewayMessagePollVote, this, &Client::messagePollVote);
     connect(gateway, &Gateway::gatewayUserGuildSettingsUpdate, this, &Client::userGuildSettingsUpdated);
     connect(gateway, &Gateway::gatewayNotificationSettingsUpdate, this, &Client::notificationSettingsUpdated);
     connect(gateway, &Gateway::gatewayGuildMemberListUpdate, this, &Client::guildMemberListUpdate);
@@ -1313,6 +1314,44 @@ void Client::removeReaction(Snowflake channelId, Snowflake messageId, const QStr
         if (callback)
             callback(reactionResult(response));
     });
+}
+
+static QString pollEndpoint(Core::Snowflake channelId, Core::Snowflake messageId, const QString &path)
+{
+    return "/channels/" + QString::number(channelId) + "/polls/" + QString::number(messageId) + path;
+}
+
+void Client::sendPoll(Snowflake channelId, const PollCreate &poll, ActionCallback callback)
+{
+    const QString nonce = QString::number(Snowflake::generateNonce());
+    const QJsonObject payload{
+        { "content", "" },
+        { "flags", 0 },
+        { "mobile_network_type", "unknown" },
+        { "nonce", nonce },
+        { "tts", false },
+        { "poll", poll.toJson() },
+    };
+    messageQueue->enqueue(
+            nonce,
+            [this, endpoint = "/channels/" + QString::number(channelId) + "/messages", payload](HttpCallback done) {
+                httpClient->post(endpoint, payload, ContextProperties::location("chat_input"), done);
+            },
+            actionHandler("Sending a poll", std::move(callback)));
+}
+
+// the answers replace any earlier ones
+void Client::votePoll(Snowflake channelId, Snowflake messageId, const QList<int> &answerIds, ActionCallback callback)
+{
+    QJsonArray ids;
+    for (int id : answerIds)
+        ids.append(QString::number(id));
+    httpClient->put(pollEndpoint(channelId, messageId, "/answers/@me"), QJsonObject{ { "answer_ids", ids } }, actionHandler("Voting in a poll", std::move(callback)));
+}
+
+void Client::endPoll(Snowflake channelId, Snowflake messageId, ActionCallback callback)
+{
+    httpClient->send(HttpClient::Method::POST, pollEndpoint(channelId, messageId, "/expire"), {}, {}, actionHandler("Ending a poll", std::move(callback)));
 }
 
 void Client::fetchReactors(Snowflake channelId, Snowflake messageId, const QString &reactionKey, bool isBurst, int limit, std::optional<Snowflake> after, ResultCallback<QList<User>> callback)

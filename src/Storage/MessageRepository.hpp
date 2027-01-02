@@ -23,6 +23,7 @@ public:
     void saveMessages(const QList<Discord::Message> &messages, QSqlDatabase &db);
     void markMessageDeleted(Core::Snowflake messageId);
     void updateMessageContent(const Discord::Message &message);
+    void updatePoll(Core::Snowflake messageId, const Discord::Poll &poll);
     void updateReactionsJson(Core::Snowflake messageId, const QString &reactionsJson);
     QString getReactionsJson(Core::Snowflake messageId);
     std::optional<Discord::Message> getMessage(Core::Snowflake messageId);

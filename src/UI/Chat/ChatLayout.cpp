@@ -9,6 +9,8 @@
 #include "Core/Theme/Manager.hpp"
 #include "Core/Theme/Tokens.hpp"
 
+#include <QTextLayout>
+#include <QtMath>
 #include <QCoreApplication>
 #include <QFontInfo>
 #include <QPainter>
@@ -751,6 +753,63 @@ const char *systemMessageIcon(Discord::MessageType type)
     }
 }
 
+int layOutPollQuestion(QTextLayout &question, const QFont &font, int width)
+{
+    QFont bold = font;
+    bold.setBold(true);
+    question.setFont(bold);
+    QTextOption option;
+    option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    question.setTextOption(option);
+
+    qreal height = 0;
+    question.beginLayout();
+    for (QTextLine line = question.createLine(); line.isValid(); line = question.createLine()) {
+        line.setLineWidth(width);
+        line.setPosition({ 0, height });
+        height += line.height();
+    }
+    question.endLayout();
+    return qCeil(height);
+}
+
+QString pollActionText(const PollData &poll)
+{
+    if (!poll.usable)
+        return {};
+    if (!poll.poll.ownAnswers().isEmpty())
+        return QCoreApplication::translate("ChatLayout", "Remove Vote");
+    return poll.showsResults ? QCoreApplication::translate("ChatLayout", "Hide Results") : QCoreApplication::translate("ChatLayout", "Show Results");
+}
+
+static PollLayout calculatePollLayout(const PollData &data, const QFont &font, int left, int top, int width)
+{
+    PollLayout layout;
+    const QFontMetrics fm(font);
+    const int innerLeft = left + pollPadding();
+    const int innerWidth = std::max(width - 2 * pollPadding(), 10);
+
+    int y = top + pollPadding();
+    QTextLayout question(data.poll.question);
+    const int questionHeight = layOutPollQuestion(question, font, innerWidth);
+    layout.questionRect = QRect(innerLeft, y, innerWidth, questionHeight);
+    y += questionHeight + 2;
+    layout.hintRect = QRect(innerLeft, y, innerWidth, fm.height());
+    y += fm.height() + pollSpacing();
+
+    const int answerHeight = fm.height() + 16;
+    for (int i = 0; i < data.poll.answers.size(); i++) {
+        layout.answerRects.append(QRect(innerLeft, y, innerWidth, answerHeight));
+        y += answerHeight + pollSpacing();
+    }
+
+    layout.footerRect = QRect(innerLeft, y, innerWidth, fm.height());
+    const int actionWidth = std::min(fm.horizontalAdvance(pollActionText(data)), innerWidth);
+    layout.actionRect = QRect(innerLeft + innerWidth - actionWidth, y, actionWidth, fm.height());
+    layout.cardRect = QRect(left, top, width, y + fm.height() + pollPadding() - top);
+    return layout;
+}
+
 MessageLayout calculateMessageLayout(const LayoutContext &ctx)
 {
     MessageLayout layout = {};
@@ -975,7 +1034,15 @@ MessageLayout calculateMessageLayout(const LayoutContext &ctx)
                           .arg(QString::number(static_cast<quint64>(ctx.forwardOrigin.channelId))) });
     }
 
-    layout.reactionsTop = layout.stickersTop + layout.stickersTotalHeight + forwardOriginHeight;
+    const int pollTop = layout.stickersTop + layout.stickersTotalHeight + forwardOriginHeight;
+    int pollTotalHeight = 0;
+    if (ctx.poll.isPresent) {
+        layout.pollLayout = calculatePollLayout(ctx.poll, ctx.font, textLeft, pollTop + pollSpacing(), std::min(pollMaxWidth(), textWidth));
+        pollTotalHeight = layout.pollLayout.cardRect.bottom() + 1 - pollTop;
+        totalHeight += pollTotalHeight;
+    }
+
+    layout.reactionsTop = pollTop + pollTotalHeight;
     layout.reactionsTotalHeight = 0;
 
     if (!ctx.reactions.isEmpty()) {
@@ -1096,6 +1163,12 @@ MessageLayout calculateMessageLayout(const LayoutContext &ctx)
 
     for (const auto &sl : layout.stickerLayouts)
         layout.hitRegions.append({ HitRegion::Kind::Sticker, sl.rect, sl.stickerIndex, -1, {} });
+
+    if (ctx.poll.isPresent && ctx.poll.usable) {
+        for (int i = 0; i < layout.pollLayout.answerRects.size(); i++)
+            layout.hitRegions.append({ HitRegion::Kind::PollAnswer, layout.pollLayout.answerRects[i], i, -1, {} });
+        layout.hitRegions.append({ HitRegion::Kind::PollAction, layout.pollLayout.actionRect, -1, -1, {} });
+    }
 
     for (const auto &rl : layout.reactionLayouts)
         layout.hitRegions.append({ HitRegion::Kind::Reaction, rl.pillRect, rl.reactionIndex, -1, {} });
@@ -1249,6 +1322,7 @@ LayoutContext buildContext(const QModelIndex &index, const QFont &font, const QR
     ctx.embeds = index.data(ChatModel::EmbedsRole).value<QList<EmbedData>>();
     ctx.stickers = index.data(ChatModel::StickersRole).value<QList<StickerData>>();
     ctx.reactions = index.data(ChatModel::ReactionsRole).value<QList<ReactionData>>();
+    ctx.poll = index.data(ChatModel::PollRole).value<PollData>();
     ctx.isSystemMessage = index.data(ChatModel::IsSystemMessageRole).toBool();
     ctx.messageType = static_cast<Discord::MessageType>(index.data(ChatModel::MessageTypeRole).toInt());
     ctx.forwardOrigin = index.data(ChatModel::ForwardOriginRole).value<ForwardOriginData>();
