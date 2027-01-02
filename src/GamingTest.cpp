@@ -1,3 +1,4 @@
+#include <QPushButton>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QDialogButtonBox>
@@ -113,19 +114,36 @@ void gamingTestRun(Session &session, UI::MainWindow &w) {
  auto rel = [&](int uid, const char *n, int type) { emit inst->discord()->relationshipAdded(Discord::Relationship::fromJson({{"id",QString::number(uid)},{"type",type},{"nickname",QJsonValue::Null},{"user",user(uid,n)},{"since","2026-12-29T01:00:00Z"}})); wait(200); };
 
  Q_UNUSED(rel); Q_UNUSED(types); Q_UNUSED(name); Q_UNUSED(onTree); Q_UNUSED(press); Q_UNUSED(pick);
- auto *view = w.findChild<UI::ChatView *>(); auto *msgs = inst->messages();
- emit rail->accountHomeClicked(1000); wait(500); say("home: " + tree(tree1, tree1->rootIndex())); { auto dm = find(tree1->rootIndex(), "Ann"); if (!dm.isValid()) say("no dm"); tree1->setCurrentIndex(dm); } wait(1500);
- say(QString("channel %1 guild %2 rows %3").arg(quint64(chat->getActiveChannelId())).arg(quint64(chat->getActiveGuildId())).arg(chat->rowCount()));
- auto show = [&](const QString &n, int row) { QStringList t; for (auto &r : chat->index(row, 0).data(UI::ChatModel::ReactionsRole).value<QList<ReactionData>>()) t << QString("%1x%2 me=%3").arg(r.emojiName).arg(r.count).arg(r.me); say("[" + n + "] row " + QString::number(row) + ": " + t.join(", ")); };
- auto react = [&](int row, const char *e, bool has) { Discord::Emoji emoji; emoji.name = QString::fromUtf8(e); emit view->reactionToggleRequested(chat->getActiveChannelId(), Snowflake(chat->index(row, 0).data(UI::ChatModel::MessageIdRole).toULongLong()), emoji, has, false, Discord::Client::ReactionLocation::HoverBar); wait(700); };
- const char *heart = "\xE2\x9D\xA4\xEF\xB8\x8F"; const int last = chat->rowCount() - 1, old = std::max(0, last - 15);
- react(last, heart, false); show("in memory", last);
- msgs->keepFewInMemory(true); wait(200);
- QObject::disconnect(msgs, &MessageManager::uncachedReactionsChanged, chat, nullptr); react(old, heart, false); show("BEFORE fix, not in memory", old);
- react(old, heart, true);
- QObject::connect(msgs, &MessageManager::uncachedReactionsChanged, chat, &UI::ChatModel::setReactions); react(old, heart, false); show("AFTER fix, not in memory", old);
- { Discord::MessageReactionAdd a = Discord::MessageReactionAdd::fromJson({{"user_id","2"},{"channel_id","900"},{"message_id",QString::number(chat->index(old, 0).data(UI::ChatModel::MessageIdRole).toULongLong())},{"emoji",QJsonObject{{"id",QJsonValue::Null},{"name",QString::fromUtf8(heart)}}},{"type",0}}); emit gw->gatewayMessageReactionAdd(a); a.userId = Snowflake(1000); emit gw->gatewayMessageReactionAdd(a); wait(300); show("friend too, own echoed", old); }
- view->scrollTo(chat->index(old, 0)); wait(300); shoot("reacted"); react(old, heart, true); show("removed own", old); msgs->keepFewInMemory(false);
+ auto *view = w.findChild<UI::ChatView *>(); auto *msgs = inst->messages(); auto *input = w.findChild<UI::MessageInput *>();
+ emit rail->guildClicked(1000, 100); wait(300); tree1->setCurrentIndex(find(tree1->rootIndex(), "general")); wait(1500);
+ auto pollJson = [&](const QString &q, QJsonArray texts, bool multi, int hours, const QJsonValue &results) { QJsonArray a; int n = 1; for (auto t : texts) { QJsonObject m{{"text",t}}; if (n == 1) m["emoji"] = QJsonObject{{"id",QJsonValue::Null},{"name",QString::fromUtf8("\xF0\x9F\x8D\x95")}}; a.append(QJsonObject{{"answer_id",n++},{"poll_media",m}}); } QJsonObject p{{"question",QJsonObject{{"text",q}}},{"answers",a},{"expiry",QDateTime::currentDateTimeUtc().addSecs(hours * 3600 - 30).toString(Qt::ISODateWithMs)},{"allow_multiselect",multi},{"layout_type",1}}; if (results.isObject()) p["results"] = results; return p; };
+ auto post = [&](const char *id, int author, QJsonObject poll, int type, QJsonArray embeds) { QJsonObject o{{"id",id},{"channel_id","111"},{"guild_id","100"},{"author",user(author, author == 1000 ? "Me" : "Ann")},{"content",""},{"timestamp","2026-12-31T13:32:00Z"},{"edited_timestamp",QJsonValue::Null},{"type",type},{"flags",0},{"embeds",embeds},{"attachments",QJsonArray()},{"mentions",QJsonArray()}}; if (!poll.isEmpty()) o["poll"] = poll; emit gw->gatewayMessageCreate(Discord::Message::fromJson(o)); wait(300); };
+ auto cnt = [](int id, int n, bool me) { return QJsonObject{{"id",id},{"count",n},{"me_voted",me}}; };
+ auto idx = [&](const char *id) { return chat->index(chat->rowForMessage(Snowflake(QString(id).toULongLong())), 0); };
+ auto show = [&](const QString &n, const char *id) { auto d = idx(id).data(UI::ChatModel::PollRole).value<PollData>(); QStringList t; for (auto &a : d.poll.answers) t << QString("%1=%2%3").arg(a.text).arg(a.votes).arg(a.mine ? "*" : ""); say(QString("[%1] usable=%2 results=%3 final=%4 | %5").arg(n).arg(d.usable).arg(d.showsResults).arg(d.poll.isFinal).arg(t.join(", "))); };
+ auto clickAt = [&](const QPoint &p) { for (auto t : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) { QMouseEvent e(t, p, view->viewport()->mapToGlobal(p), Qt::LeftButton, t == QEvent::MouseButtonPress ? Qt::LeftButton : Qt::NoButton, Qt::NoModifier); QApplication::sendEvent(view->viewport(), &e); } wait(500); };
+ auto answer = [&](const char *id, int i) { view->scrollTo(idx(id)); auto r = UI::ChatLayout::resolveLayout(view, idx(id)); clickAt(r.layout.pollLayout.answerRects[i].center()); };
+ auto action = [&](const char *id) { view->scrollTo(idx(id)); auto r = UI::ChatLayout::resolveLayout(view, idx(id)); say("   action '" + UI::ChatLayout::pollActionText(r.ctx.poll) + "'"); clickAt(r.layout.pollLayout.actionRect.center()); };
+ auto vote = [&](const char *id, const char *who, int a, bool add) { auto v = Discord::MessagePollVote::fromJson({{"user_id",who},{"channel_id","111"},{"message_id",id},{"answer_id",a}}); v.added = add; emit gw->gatewayMessagePollVote(v); wait(200); };
+ const char *one = "7000000000001", *many = "7000000000002", *over = "7000000000003";
+ post(one, 2, pollJson("What should we eat after the match on Saturday evening when everyone is back?", {"Pizza","Tacos","Burgers & fries"}, false, 23, QJsonObject{{"is_finalized",false},{"answer_counts",QJsonArray{cnt(1,3,false),cnt(2,1,false)}}}), 0, {});
+ post(many, 1000, pollJson("Which maps?", {"Mirage","Inferno","Nuke"}, true, 72, QJsonValue()), 0, {});
+ show("start", one); shoot("before"); action(one); show("shown", one); action(one); show("hidden", one);
+ answer(one, 1); show("voted tacos", one); vote(one, "1000", 2, true); show("own echo", one); vote(one, "3", 1, true); show("Bob votes pizza", one);
+ answer(one, 0); show("changed to pizza", one); vote(one, "1000", 2, false); vote(one, "1000", 1, true); show("echoes", one);
+ answer(many, 0); answer(many, 2); show("two answers", many); answer(many, 0); show("one taken back", many); shoot("voted");
+ msgs->keepFewInMemory(true); vote(one, "2", 3, true); show("Ann votes, not in memory maybe", one); msgs->keepFewInMemory(false);
+ action(one); show("removed", one);
+ answer(one, 1);
+ { auto p = pollJson("What should we eat after the match on Saturday evening when everyone is back?", {"Pizza","Tacos","Burgers & fries"}, false, 0, QJsonObject{{"is_finalized",true},{"answer_counts",QJsonArray{cnt(1,4,false),cnt(2,2,false),cnt(3,1,false)}}}); emit gw->gatewayMessageUpdate(Discord::Message::fromJson({{"id",one},{"channel_id","111"},{"poll",p}})); wait(300); show("ended", one); }
+ answer(one, 0); show("click after end", one);
+ auto f = [](const char *n, const char *v) { return QJsonObject{{"name",n},{"value",v},{"inline",false}}; };
+ post(over, 2, {}, 46, {QJsonObject{{"type","poll_result"},{"fields",QJsonArray{f("poll_question_text","What should we eat?"),f("victor_answer_votes","4"),f("total_votes","7"),f("victor_answer_id","1"),f("victor_answer_text","Pizza"),f("victor_answer_emoji_name","\xF0\x9F\x8D\x95")}}}});
+ say("result text: " + idx(over).data(UI::ChatModel::ContentRole).toString() + " / " + idx(over).data(UI::ChatModel::HtmlRole).toString()); shoot("ended");
+ for (const char *id : {one, many}) { QTimer::singleShot(300, &w, [&] { if (auto *m = qobject_cast<QMenu *>(QApplication::activePopupWidget())) { QStringList t; for (auto *a : m->actions()) t << a->text(); say("   menu: " + t.join(",")); QAction *e = nullptr; for (auto *a : m->actions()) if (a->text() == "End Poll Now") e = a; m->close(); if (e) e->trigger(); } }); view->scrollTo(idx(id)); const QPoint p = view->visualRect(idx(id)).center(); QContextMenuEvent c(QContextMenuEvent::Mouse, p, view->viewport()->mapToGlobal(p)); QApplication::sendEvent(view->viewport(), &c); wait(600); }
+ { QToolButton *b = nullptr; for (auto *t : input->findChildren<QToolButton *>()) { if (t->isVisible()) say("   button " + t->toolTip()); if (t->toolTip() == "Create a poll") b = t; } if (b) b->click(); wait(300);
+   if (auto *d = QApplication::activeModalWidget()) { auto post = [&] { for (auto *x : d->findChildren<QPushButton *>()) if (x->text() == "Post") return x; return (QPushButton *)nullptr; }(); auto e = d->findChildren<QLineEdit *>(); say(QString("post enabled %1, %2 fields").arg(post->isEnabled()).arg(e.size())); e[0]->setText("Scrim tonight?"); e[1]->setText("Yes"); e[2]->setText(" "); for (auto *x : d->findChildren<QPushButton *>()) if (x->text() == "Add Another Answer") { x->click(); } wait(100); d->findChildren<QLineEdit *>().last()->setText("Maybe later"); say(QString("post enabled %1").arg(post->isEnabled())); d->grab().save("shot_create.png"); post->click(); } else say("no popup"); wait(800); }
+ tree1->setCurrentIndex(find(tree1->rootIndex(), "notes")); wait(500); tree1->setCurrentIndex(find(tree1->rootIndex(), "general")); wait(1000); if (chat->rowForMessage(Snowflake(7000000000002ull)) >= 0) show("reopened", many);
  say("done"); return;
  }
  say("done"); }
