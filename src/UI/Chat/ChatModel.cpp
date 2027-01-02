@@ -174,6 +174,12 @@ ChatModel::ChatModel(Core::ImageManager *imageManager, QObject *parent)
                             }
                         }
 
+                        if (!found && !reactionFound && msg.poll) {
+                            reactionFound = std::any_of(msg.poll->answers.cbegin(), msg.poll->answers.cend(), [&url](const Discord::PollAnswer &answer) {
+                                return answer.emoji.hasValue() && !answer.emoji->isUnicode() && reactionEmojiUrl(*answer.emoji) == url;
+                            });
+                        }
+
                         if (found) {
                             QModelIndex idx = index(row, 0);
                             emit dataChanged(idx, idx, { HtmlRole });
@@ -628,6 +634,8 @@ QVariant ChatModel::data(const QModelIndex &index, int role) const
         return QVariant::fromValue(result);
     }
     case EmbedsRole: {
+        if (msg.type.get() == Discord::MessageType::POLL_RESULT) // its text says it all
+            return QVariant();
         const Discord::Message &visible = msg.contentMessage();
         if (!visible.embeds.hasValue() || visible.embeds->isEmpty())
             return QVariant();
@@ -923,6 +931,21 @@ QVariant ChatModel::data(const QModelIndex &index, int role) const
 
         return QVariant::fromValue(result);
     }
+    case PollRole: {
+        if (!msg.poll)
+            return QVariant();
+
+        PollData data;
+        data.poll = *msg.poll;
+        data.isPresent = true;
+        data.usable = !msg.poll->isOver();
+        data.showsResults = !data.usable || !msg.poll->ownAnswers().isEmpty() || shownPollResults.contains(msg.id);
+        for (const Discord::PollAnswer &answer : msg.poll->answers) {
+            const bool isCustom = answer.emoji.hasValue() && !answer.emoji->isUnicode();
+            data.emojiPixmaps.append(isCustom ? imageManager->get(reactionEmojiUrl(*answer.emoji), QSize(16, 16), currentAccountId) : QPixmap());
+        }
+        return QVariant::fromValue(data);
+    }
     case IsSystemMessageRole:
         return isSystemMessageType(msg.type);
     case IsPinnedRole:
@@ -1015,6 +1038,24 @@ Snowflake ChatModel::getNewestMessageId() const
     if (messages.isEmpty())
         return Snowflake::Invalid;
     return messages.last().id;
+}
+
+void ChatModel::setPoll(Snowflake messageId, const Discord::Poll &poll)
+{
+    const int row = rowForMessage(messageId);
+    if (row < 0)
+        return;
+    messages[row].poll = poll;
+    emit dataChanged(index(row, 0), index(row, 0), { PollRole });
+}
+
+void ChatModel::togglePollResults(Snowflake messageId)
+{
+    if (!shownPollResults.remove(messageId))
+        shownPollResults.insert(messageId);
+    const int row = rowForMessage(messageId);
+    if (row >= 0)
+        emit dataChanged(index(row, 0), index(row, 0), { PollRole });
 }
 
 int ChatModel::rowForMessage(Snowflake messageId) const

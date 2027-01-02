@@ -118,6 +118,7 @@ signals:
     void gatewayMessageReactionRemove(const MessageReactionRemove &data);
     void gatewayMessageReactionRemoveAll(const MessageReactionRemoveAll &data);
     void gatewayMessageReactionRemoveEmoji(const MessageReactionRemoveEmoji &data);
+    void gatewayMessagePollVote(const MessagePollVote &data);
     void gatewayUserGuildSettingsUpdate(const UserGuildSettings &data);
     void gatewayNotificationSettingsUpdate(const NotificationSettings &data);
     void gatewayGuildMemberListUpdate(const GuildMemberListUpdate &data);
@@ -184,6 +185,7 @@ private:
     void handleMessageReactionRemove(const Inbound &data);
     void handleMessageReactionRemoveAll(const Inbound &data);
     void handleMessageReactionRemoveEmoji(const Inbound &data);
+    void handleMessagePollVote(const Inbound &data, bool added);
     void handleUserGuildSettingsUpdate(const Inbound &data);
     void handleNotificationSettingsUpdate(const Inbound &data);
     void handleGuildMemberListUpdate(const Inbound &data);

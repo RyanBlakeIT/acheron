@@ -112,6 +112,22 @@ constexpr int reactionTopMargin() noexcept
 {
     return 4;
 }
+constexpr int pollMaxWidth() noexcept
+{
+    return 440;
+}
+constexpr int pollPadding() noexcept
+{
+    return 12;
+}
+constexpr int pollSpacing() noexcept
+{
+    return 6;
+}
+constexpr int pollEmojiSize() noexcept
+{
+    return 16;
+}
 constexpr int stickerSize() noexcept
 {
     return StickerData::DisplayPx;
@@ -195,6 +211,16 @@ struct ReactionLayout
     QRect countRect;
 };
 
+struct PollLayout
+{
+    QRect cardRect;
+    QRect questionRect;
+    QRect hintRect;
+    QList<QRect> answerRects;
+    QRect footerRect;
+    QRect actionRect; // in the footer, empty without one
+};
+
 struct AttachmentLayout
 {
     QRect rect;
@@ -227,6 +253,8 @@ struct HitRegion
         EmbedFieldName,
         EmbedFieldValue,
         Reaction,
+        PollAnswer,
+        PollAction,
         Sticker,
 
         TextLink,
@@ -278,6 +306,8 @@ struct MessageLayout
 
     QRect forwardOriginRect;
 
+    PollLayout pollLayout;
+
     int reactionsTop;
     QList<ReactionLayout> reactionLayouts;
     int reactionsTotalHeight;
@@ -302,6 +332,7 @@ struct LayoutContext
     QList<EmbedData> embeds;
     QList<StickerData> stickers;
     QList<ReactionData> reactions;
+    PollData poll;
     ReplyData replyData;
     ForwardOriginData forwardOrigin;
 
@@ -312,6 +343,9 @@ struct LayoutContext
 };
 
 const char *systemMessageIcon(Discord::MessageType type);
+
+QFont pollQuestionFont(const QFont &font);
+QString pollActionText(const PollData &poll);
 
 bool embedHasVideoArea(const EmbedData &embed);
 bool embedHasPlayableVideo(const EmbedData &embed);

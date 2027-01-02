@@ -663,6 +663,25 @@ struct MessageReactionRemoveEmoji : Core::JsonUtils::JsonObject
     }
 };
 
+struct MessagePollVote : Core::JsonUtils::JsonObject
+{
+    Field<Core::Snowflake> userId;
+    Field<Core::Snowflake> channelId;
+    Field<Core::Snowflake> messageId;
+    int answerId = 0;
+    bool added = true;
+
+    static MessagePollVote fromJson(const QJsonObject &obj)
+    {
+        MessagePollVote event;
+        get(obj, "user_id", event.userId);
+        get(obj, "channel_id", event.channelId);
+        get(obj, "message_id", event.messageId);
+        event.answerId = obj.value("answer_id").toInt();
+        return event;
+    }
+};
+
 struct GuildMemberListUpdate : Core::JsonUtils::JsonObject
 {
     struct Group : Core::JsonUtils::JsonObject

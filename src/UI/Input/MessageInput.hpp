@@ -23,6 +23,8 @@ public:
 
     [[nodiscard]] QToolButton *emojiButton() const { return emojiPickerButton; }
     [[nodiscard]] QToolButton *gifButton() const { return gifPickerButton; }
+    [[nodiscard]] QToolButton *pollButton() const { return pollCreateButton; }
+    void setPollsAllowed(bool allowed);
     [[nodiscard]] int heightForContent(int contentHeight) const;
 
 protected:
@@ -40,8 +42,11 @@ signals:
 
 private:
     void positionPickerButtons();
+    void updatePickerButtons();
 
+    QToolButton *pollCreateButton;
     QToolButton *gifPickerButton;
+    bool pollsAllowed = false;
     QToolButton *emojiPickerButton;
 };
 
@@ -60,6 +65,7 @@ public:
     [[nodiscard]] bool replyMentionsAuthor() const;
 
     void setSendBlocked(bool blocked);
+    void setPollsAllowed(bool allowed);
     [[nodiscard]] bool isSendBlocked() const { return sendBlocked; }
 
     void insertText(const QString &text);
@@ -85,6 +91,7 @@ signals:
     void editLastMessageRequested();
     void emojiPickerRequested(const QRect &globalAnchor);
     void gifPickerRequested(const QRect &globalAnchor);
+    void pollRequested();
 
 private:
     ChatTextEdit *textEdit;

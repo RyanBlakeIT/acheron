@@ -126,6 +126,15 @@ struct ReactionData
     }
 };
 
+struct PollData
+{
+    Discord::Poll poll;
+    QList<QPixmap> emojiPixmaps; // of its answers
+    bool isPresent = false;
+    bool usable = false;
+    bool showsResults = false;
+};
+
 struct StickerData
 {
     static constexpr int DisplayPx = 160;
@@ -256,6 +265,7 @@ public:
         MessageIdRole,
         ReplyDataRole,
         ReactionsRole,
+        PollRole,
         IsSystemMessageRole,
         MessageTypeRole,
         IsForwardedRole,
@@ -298,6 +308,8 @@ public:
     [[nodiscard]] Snowflake getOldestMessageId() const;
     [[nodiscard]] Snowflake getNewestMessageId() const;
     [[nodiscard]] int rowForMessage(Snowflake messageId) const;
+    void setPoll(Snowflake messageId, const Discord::Poll &poll);
+    void togglePollResults(Snowflake messageId);
     [[nodiscard]] const QVector<Discord::Message> &messagesOldestFirst() const { return messages; }
     [[nodiscard]] Snowflake getActiveChannelId() const;
     [[nodiscard]] Snowflake getActiveGuildId() const;
@@ -357,6 +369,7 @@ private:
 
     Core::ImageManager *imageManager;
     QVector<Discord::Message> messages;
+    QSet<Snowflake> shownPollResults; // before voting
     mutable QHash<Snowflake, QSize> sizeCache;
     mutable QHash<Snowflake, QList<EmbedData>> embedCache;
     mutable QHash<Snowflake, ForwardOriginData> forwardOriginCache;
@@ -420,3 +433,4 @@ Q_DECLARE_METATYPE(Acheron::StickerData)
 Q_DECLARE_METATYPE(QList<Acheron::StickerData>)
 Q_DECLARE_METATYPE(Acheron::ReactionData)
 Q_DECLARE_METATYPE(QList<Acheron::ReactionData>)
+Q_DECLARE_METATYPE(Acheron::PollData)

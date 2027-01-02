@@ -243,6 +243,10 @@ public:
     using ResultCallback = std::function<void(const Core::Result<T> &)>;
     using ActionCallback = ResultCallback<void>;
 
+    void sendPoll(Snowflake channelId, const PollCreate &poll, ActionCallback callback);
+    void votePoll(Snowflake channelId, Snowflake messageId, const QList<int> &answerIds, ActionCallback callback);
+    void endPoll(Snowflake channelId, Snowflake messageId, ActionCallback callback);
+
     void fetchReactors(Snowflake channelId, Snowflake messageId, const QString &reactionKey, bool isBurst, int limit, std::optional<Snowflake> after, ResultCallback<QList<User>> callback);
 
     void fetchGuildProfile(Snowflake guildId, ResultCallback<GuildProfileEdit> callback);
@@ -350,6 +354,7 @@ signals:
     void messageReactionRemove(const MessageReactionRemove &event);
     void messageReactionRemoveAll(const MessageReactionRemoveAll &event);
     void messageReactionRemoveEmoji(const MessageReactionRemoveEmoji &event);
+    void messagePollVote(const MessagePollVote &event);
     void userGuildSettingsUpdated(const UserGuildSettings &settings);
     void notificationSettingsUpdated(const NotificationSettings &settings);
     void guildMemberListUpdate(const GuildMemberListUpdate &event);

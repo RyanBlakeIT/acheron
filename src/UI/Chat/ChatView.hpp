@@ -152,6 +152,8 @@ signals:
     void cancelUploadRequested(Core::Snowflake channelId, Core::Snowflake messageId);
     void filesDropped(const QList<QUrl> &urls);
     void reactionToggleRequested(Core::Snowflake channelId, Core::Snowflake messageId, const Acheron::Discord::Emoji &emoji, bool currentlyReacted, bool isBurst, Acheron::Discord::Client::ReactionLocation location);
+    void pollVoted(Core::Snowflake messageId, const QList<int> &answerIds);
+    void endPollRequested(Core::Snowflake messageId);
     void reactorsRequested(Core::Snowflake channelId, Core::Snowflake messageId, const std::optional<Acheron::Core::ReactionRef> &selected);
     void channelMentionClicked(Core::Snowflake channelId);
     void userMentionClicked(Core::Snowflake userId);
