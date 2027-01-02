@@ -1437,6 +1437,13 @@ struct Message : Core::JsonUtils::JsonObject
         return message;
     }
 
+    // in a group or thread, whose message mentions only them
+    [[nodiscard]] const User *addedOrRemovedUser() const
+    {
+        const bool isAboutUser = type.hasValue() && (type.get() == MessageType::RECIPIENT_ADD || type.get() == MessageType::RECIPIENT_REMOVE);
+        return isAboutUser && mentions.hasValue() && !mentions->isEmpty() ? &mentions->first() : nullptr;
+    }
+
     void applyUpdate(const Message &update)
     {
         const QSet<QString> &present = update.presentKeys;

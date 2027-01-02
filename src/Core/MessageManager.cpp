@@ -56,11 +56,28 @@ static QString resolveUserJoinMessage(const Discord::Message &msg, const QString
     }
 }
 
-static std::optional<QString> systemMessageText(const Discord::Message &msg, const std::function<QString()> &authorName)
+static std::optional<QString> systemMessageText(const Discord::Message &msg, const std::function<QString()> &authorName, const std::function<QString(const Discord::User &)> &nameOf, bool isThread)
 {
+    const Discord::User *recipient = msg.addedOrRemovedUser();
     switch (static_cast<Discord::MessageType>(msg.type.get())) {
     case Discord::MessageType::CALL:
         return authorName() + QStringLiteral(" started a call.");
+    case Discord::MessageType::RECIPIENT_ADD:
+        if (!recipient)
+            return std::nullopt;
+        if (recipient->id.get() == msg.author->id.get())
+            return authorName() + (isThread ? QStringLiteral(" joined the thread.") : QStringLiteral(" joined the group."));
+        return authorName() + QStringLiteral(" added ") + nameOf(*recipient) + (isThread ? QStringLiteral(" to the thread.") : QStringLiteral(" to the group."));
+    case Discord::MessageType::RECIPIENT_REMOVE:
+        if (!recipient)
+            return std::nullopt;
+        if (recipient->id.get() == msg.author->id.get())
+            return authorName() + (isThread ? QStringLiteral(" left the thread.") : QStringLiteral(" left the group."));
+        return authorName() + QStringLiteral(" removed ") + nameOf(*recipient) + (isThread ? QStringLiteral(" from the thread.") : QStringLiteral(" from the group."));
+    case Discord::MessageType::CHANNEL_NAME_CHANGE:
+        return authorName() + QStringLiteral(" changed the name to \u201c") + msg.content.get() + QStringLiteral("\u201d.");
+    case Discord::MessageType::CHANNEL_ICON_CHANGE:
+        return authorName() + QStringLiteral(" changed the group's icon.");
     case Discord::MessageType::USER_JOIN:
         return resolveUserJoinMessage(msg, authorName());
     default:
@@ -86,10 +103,10 @@ MessageManager::~MessageManager() {}
 
 void MessageManager::parseMessageContent(Discord::Message &msg)
 {
-    auto authorName = [&] {
-        return userManager->getAuthorDisplayName(msg.author.get(), client->getGuildIdForChannel(msg.channelId));
-    };
-    if (const auto systemText = systemMessageText(msg, authorName))
+    const Snowflake guildId = client->getGuildIdForChannel(msg.channelId);
+    auto nameOf = [&](const Discord::User &user) { return userManager->getAuthorDisplayName(user, guildId); };
+    auto authorName = [&] { return nameOf(msg.author.get()); };
+    if (const auto systemText = systemMessageText(msg, authorName, nameOf, guildId.isValid()))
         msg.parsedContentCached = systemText->toHtmlEscaped();
     else
         cacheParsedContent(msg, msg.content, msg.channelId);
