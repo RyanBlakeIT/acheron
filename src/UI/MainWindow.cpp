@@ -656,6 +656,7 @@ void MainWindow::switchActiveInstance(Core::ClientInstance *newInstance)
 
     connect(msgs, &MessageManager::messagesReceived, chatModel, &ChatModel::handleIncomingMessages);
     connect(msgs, &MessageManager::messageErrored, chatModel, &ChatModel::handleMessageErrored);
+    connect(msgs, &MessageManager::uncachedReactionsChanged, chatModel, &ChatModel::setReactions);
     connect(msgs, &MessageManager::messageDeleted, chatModel, &ChatModel::handleMessageDeleted);
     connect(msgs, &MessageManager::attachmentUploadProgress, chatModel, &ChatModel::handleUploadProgress);
     connect(msgs, &MessageManager::reactionRejected, this, [this](MessageManager::ReactionRejection reason) { showReactionRejection(this, reason); }, Qt::QueuedConnection);

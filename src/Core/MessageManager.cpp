@@ -738,15 +738,21 @@ static bool addToReactions(QList<Discord::Reaction> &reactions,
     return true;
 }
 
+// the message can still be shown in the chat
+void MessageManager::saveUncachedReactions(Snowflake messageId, const QList<Discord::Reaction> &reactions)
+{
+    repo.updateReactionsJson(messageId, reactionsToJson(reactions));
+    emit uncachedReactionsChanged(messageId, reactions);
+    emit reactionsChanged(messageId);
+}
+
 void MessageManager::updateReactions(Snowflake messageId, const std::function<bool(QList<Discord::Reaction> &)> &mutate)
 {
     auto *cached = messageCache.object(messageId);
     if (!cached) {
         QList<Discord::Reaction> reactions = reactionsFromJson(repo.getReactionsJson(messageId));
-        if (mutate(reactions)) {
-            repo.updateReactionsJson(messageId, reactionsToJson(reactions));
-            emit reactionsChanged(messageId);
-        }
+        if (mutate(reactions))
+            saveUncachedReactions(messageId, reactions);
         return;
     }
 
@@ -892,8 +898,7 @@ void MessageManager::onReactionRemoveAll(const Discord::MessageReactionRemoveAll
 
     auto *cached = messageCache.object(event.messageId);
     if (!cached) {
-        repo.updateReactionsJson(event.messageId, {});
-        emit reactionsChanged(event.messageId);
+        saveUncachedReactions(event.messageId, {});
         return;
     }
 
@@ -917,8 +922,7 @@ void MessageManager::onReactionRemoveEmoji(const Discord::MessageReactionRemoveE
                 break;
             }
         }
-        repo.updateReactionsJson(event.messageId, reactionsToJson(reactions));
-        emit reactionsChanged(event.messageId);
+        saveUncachedReactions(event.messageId, reactions);
         return;
     }
 

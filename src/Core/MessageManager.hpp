@@ -80,6 +80,7 @@ public:
 signals:
     void reactionRejected(Acheron::Core::MessageManager::ReactionRejection reason);
     void reactionsChanged(Core::Snowflake messageId);
+    void uncachedReactionsChanged(Core::Snowflake messageId, const QList<Discord::Reaction> &reactions);
     void messagesReceived(const MessageRequestResult &result);
     void messageErrored(const QString &nonce);
     void messageDeleted(Core::Snowflake channelId, Core::Snowflake messageId);
@@ -109,6 +110,7 @@ private:
     [[nodiscard]] std::optional<QList<Discord::Message>> cachedSlice(Snowflake channelId,
                                                                      const MessageSegments::Run &run,
                                                                      int from, int to);
+    void saveUncachedReactions(Snowflake messageId, const QList<Discord::Reaction> &reactions);
     void emitReactionUpdate(Discord::Message &msg);
 
     struct ReactionChange

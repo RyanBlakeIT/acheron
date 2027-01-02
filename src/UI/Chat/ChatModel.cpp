@@ -1017,6 +1017,16 @@ Snowflake ChatModel::getNewestMessageId() const
     return messages.last().id;
 }
 
+void ChatModel::setReactions(Snowflake messageId, const QList<Discord::Reaction> &reactions)
+{
+    const int row = rowForMessage(messageId);
+    if (row < 0)
+        return;
+    messages[row].reactions = reactions;
+    sizeCache.remove(messageId);
+    emit dataChanged(index(row, 0), index(row, 0), { ReactionsRole, CachedSizeRole });
+}
+
 int ChatModel::rowForMessage(Snowflake messageId) const
 {
     for (int row = 0; row < messages.size(); ++row) {
